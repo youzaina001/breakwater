@@ -29,6 +29,8 @@ Generate a self-contained Docker gateway configuration, provider profiles, polic
 
 Follow the [coding guide](docs/sandboxed-agents.md) from step 1 to install OpenShell, configure the user `openshell-gateway` service, stage binaries, build images, and launch a sandbox.
 
+For an offline interactive walkthrough of the Docker containment topology, authentication modes, six-stage launch flow, and refusal checks, open [docs/visualizations/index.html](docs/visualizations/index.html) locally in a browser.
+
 ## Threat model and boundaries
 
 Breakwater relies on OpenShell `v0.1.11` for containment and carries deliberate tradeoffs you should understand before using it:
@@ -61,6 +63,7 @@ mypy boilerplate
 
 Run the suite as a regular user with UID/GID **1000** (matching the container user). Tests covering Docker image builds (`BREAKWATER_IMAGE_TESTS`) and artifact staging (`BREAKWATER_ARTIFACTS_DIR`) skip unless those variables are set. The default test suite exercises configuration generation and launcher logic against a fake `openshell` script; green tests do not prove a live OpenShell gateway or provider works.
 
+[Architecture visual](docs/visualizations/index.html) ·
 [Coding guide](docs/sandboxed-agents.md) ·
 [Subscription login reference](docs/subscription-auth.md) ·
 [Add a harness](docs/add-harness.md) ·
