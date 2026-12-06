@@ -1,0 +1,2018 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="description" content="Offline interactive architecture walkthrough for Breakwater: Docker-only OpenShell v0.1.11 sandboxes, subscription vs API-key modes, launch preflight checks, threat boundaries, and verification limits.">
+  <title>Breakwater: Architecture and Containment Manual</title>
+  <style>
+    *, *::before, *::after {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    :root {
+      --hull-canvas: #eaeff2;
+      --chamber-paper: #f6f9fb;
+      --chamber-recessed: #dce5ea;
+      --bulkhead-navy: #0d1f2d;
+      --bulkhead-panel: #132a3c;
+      --bulkhead-well: #081520;
+      --ink-primary: #0d1f2d;
+      --ink-body: #243849;
+      --ink-quiet: #486073;
+      --ink-on-dark: #edf3f7;
+      --ink-on-dark-muted: #b4c8d8;
+      --rule-structural: #b8c8d2;
+      --rule-heavy: #0d1f2d;
+
+      --conduit-cobalt: #144982;
+      --conduit-cobalt-soft: #e6eff8;
+      --conduit-cyan: #5cc8ff;
+      --seal-brass: #7a4f00;
+      --seal-brass-soft: #fdf5e2;
+      --seal-gold: #f2b938;
+      --pass-pine: #0f6346;
+      --pass-pine-soft: #e7f4ee;
+      --pass-mint: #47d19c;
+      --breach-carmine: #9e1820;
+      --breach-carmine-soft: #fbecee;
+      --breach-coral: #ff8a90;
+
+      --font-sans: "Archivo", "Bahnschrift", "DIN Alternate", "Liberation Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      --font-mono: "Azeret Mono", "JetBrains Mono", "DejaVu Sans Mono", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+    }
+
+    html {
+      font-size: 16px;
+      line-height: 1.6;
+      font-family: var(--font-sans);
+      background-color: var(--hull-canvas);
+      color: var(--ink-primary);
+      scroll-behavior: smooth;
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      html {
+        scroll-behavior: auto;
+      }
+      *, *::before, *::after {
+        animation-duration: 0.01ms !important;
+        animation-iteration-count: 1 !important;
+        transition-duration: 0.01ms !important;
+      }
+    }
+
+    body {
+      background-color: var(--hull-canvas);
+      color: var(--ink-primary);
+      width: 100%;
+      display: flex;
+      flex-direction: column;
+      min-height: 100vh;
+    }
+
+    :focus-visible {
+      outline: 3px solid var(--conduit-cobalt);
+      outline-offset: 2px;
+    }
+
+    .nav-wrapper :focus-visible,
+    .diagram-bulkhead :focus-visible,
+    .dark-focus-surface :focus-visible {
+      outline: 3px solid var(--seal-gold);
+      outline-offset: 2px;
+    }
+
+    .skip-link {
+      position: absolute;
+      left: -9999px;
+      top: 0;
+      background: var(--seal-gold);
+      color: var(--bulkhead-navy);
+      padding: 10px 14px;
+      font-weight: 700;
+      z-index: 200;
+    }
+
+    .skip-link:focus {
+      left: 12px;
+      top: 12px;
+    }
+
+    a {
+      color: var(--conduit-cobalt);
+      text-decoration: underline;
+      text-decoration-thickness: 1.5px;
+      text-underline-offset: 3px;
+      font-weight: 600;
+    }
+
+    a:hover {
+      color: var(--ink-primary);
+      background-color: rgba(20, 73, 130, 0.08);
+    }
+
+    code, pre {
+      font-family: var(--font-mono);
+    }
+
+    p code, li code, td code, dd code, summary code {
+      background-color: var(--chamber-recessed);
+      color: var(--ink-primary);
+      padding: 1px 5px;
+      border-radius: 2px;
+      font-size: 0.87em;
+      overflow-wrap: anywhere;
+    }
+
+    /* Sticky Navigation Bar */
+    .nav-wrapper {
+      position: sticky;
+      top: 0;
+      z-index: 100;
+      background-color: var(--bulkhead-navy);
+      color: var(--ink-on-dark);
+      border-bottom: 3px solid var(--seal-gold);
+    }
+
+    .nav-container {
+      max-width: 1360px;
+      margin: 0 auto;
+      padding: 0 24px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+    }
+
+    .nav-brand {
+      font-weight: 800;
+      font-size: 1rem;
+      color: var(--ink-on-dark);
+      text-decoration: none;
+      display: inline-flex;
+      align-items: center;
+      gap: 10px;
+      padding: 12px 0;
+      white-space: nowrap;
+      letter-spacing: -0.01em;
+    }
+
+    .nav-brand:hover {
+      color: var(--seal-gold);
+      background: transparent;
+    }
+
+    .brand-seal {
+      width: 18px;
+      height: 18px;
+      border: 2px solid var(--seal-gold);
+      display: inline-grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 2px;
+      padding: 2px;
+      flex-shrink: 0;
+    }
+
+    .brand-seal::before {
+      content: "";
+      background-color: var(--seal-gold);
+    }
+
+    .brand-seal::after {
+      content: "";
+      background-color: var(--conduit-cyan);
+    }
+
+    .nav-links {
+      display: flex;
+      align-items: center;
+      list-style: none;
+      gap: 2px;
+      overflow-x: auto;
+      scrollbar-width: none;
+    }
+
+    .nav-links::-webkit-scrollbar {
+      display: none;
+    }
+
+    .nav-links a {
+      display: inline-flex;
+      align-items: center;
+      min-height: 44px;
+      padding: 10px 11px;
+      color: var(--ink-on-dark-muted);
+      text-decoration: none;
+      font-size: 0.88rem;
+      font-weight: 600;
+      white-space: nowrap;
+      border-bottom: 3px solid transparent;
+    }
+
+    .nav-links a:hover,
+    .nav-links a:focus-visible {
+      color: var(--ink-on-dark);
+      background-color: var(--bulkhead-panel);
+      border-bottom-color: var(--seal-gold);
+    }
+
+    @media (max-width: 820px) {
+      .nav-container {
+        flex-direction: column;
+        align-items: stretch;
+        gap: 0;
+        padding: 0 12px;
+      }
+
+      .nav-brand {
+        padding: 10px 0 6px;
+        border-bottom: 1px solid #1f3c53;
+        white-space: normal;
+      }
+
+      .nav-links {
+        flex-wrap: wrap;
+        overflow-x: visible;
+        padding: 4px 0;
+        gap: 2px 6px;
+      }
+
+      .nav-links a {
+        padding: 6px 8px;
+        font-size: 0.84rem;
+      }
+    }
+
+    /* Main Shell with Persistent Spec Rail */
+    .manual-shell {
+      max-width: 1360px;
+      width: 100%;
+      margin: 0 auto;
+      padding: 24px 24px 56px;
+      display: grid;
+      grid-template-columns: 270px minmax(0, 1fr);
+      gap: 28px;
+      align-items: start;
+      flex: 1;
+    }
+
+    .spec-rail {
+      position: sticky;
+      top: 70px;
+      background-color: var(--chamber-paper);
+      border: 1px solid var(--rule-structural);
+      border-top: 4px solid var(--bulkhead-navy);
+      padding: 16px;
+    }
+
+    .rail-heading {
+      font-family: var(--font-mono);
+      font-size: 0.74rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      color: var(--conduit-cobalt);
+      margin-bottom: 12px;
+      padding-bottom: 8px;
+      border-bottom: 1px solid var(--rule-structural);
+    }
+
+    .rail-grid {
+      display: grid;
+      grid-template-columns: 1fr;
+      gap: 10px;
+    }
+
+    .rail-field strong {
+      display: block;
+      font-size: 0.74rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      color: var(--ink-quiet);
+    }
+
+    .rail-field > span,
+    .rail-field > code {
+      display: block;
+      margin-top: 2px;
+      font-size: 0.86rem;
+      color: var(--ink-primary);
+      overflow-wrap: anywhere;
+    }
+
+    .stance-seal {
+      margin-top: 14px;
+      padding: 8px 10px;
+      background-color: var(--bulkhead-navy);
+      color: var(--ink-on-dark);
+      font-family: var(--font-mono);
+      font-size: 0.75rem;
+      font-weight: 700;
+      border-left: 3px solid var(--seal-gold);
+    }
+
+    @media (max-width: 1059px) {
+      .manual-shell {
+        grid-template-columns: minmax(0, 1fr);
+        padding: 18px 16px 44px;
+        gap: 20px;
+      }
+
+      .spec-rail {
+        position: static;
+      }
+
+      .rail-grid {
+        grid-template-columns: repeat(auto-fit, minmax(175px, 1fr));
+      }
+    }
+
+    @media (max-width: 480px) {
+      .manual-shell {
+        padding: 14px 12px 36px;
+      }
+    }
+
+    main {
+      min-width: 0;
+      width: 100%;
+      display: flex;
+      flex-direction: column;
+      gap: 28px;
+    }
+
+    main > *,
+    .manual-section > *,
+    .readout-card,
+    .readout-card > *,
+    .spec-quad > *,
+    .control-deck > *,
+    .boundary-grid > *,
+    .verify-split > *,
+    .details-body,
+    .source-list > * {
+      min-width: 0;
+      max-width: 100%;
+    }
+
+    /* Hero */
+    .doc-header {
+      background-color: var(--chamber-paper);
+      border: 1px solid var(--rule-structural);
+      border-top: 4px solid var(--conduit-cobalt);
+      padding: 24px 26px;
+    }
+
+    .context-eyebrow {
+      font-family: var(--font-mono);
+      font-size: 0.78rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.07em;
+      color: var(--conduit-cobalt);
+      margin-bottom: 8px;
+    }
+
+    .doc-header h1 {
+      font-size: clamp(1.7rem, 3vw, 2.35rem);
+      line-height: 1.15;
+      letter-spacing: -0.02em;
+      color: var(--ink-primary);
+      margin-bottom: 12px;
+    }
+
+    .lead-paragraph {
+      max-width: 68ch;
+      color: var(--ink-body);
+      font-size: 1.02rem;
+      margin-bottom: 18px;
+    }
+
+    .hero-actions {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      margin-bottom: 20px;
+    }
+
+    .action-btn {
+      display: inline-flex;
+      align-items: center;
+      min-height: 44px;
+      padding: 10px 16px;
+      text-decoration: none;
+      font-size: 0.92rem;
+      font-weight: 700;
+      border: 2px solid var(--bulkhead-navy);
+      background-color: var(--bulkhead-navy);
+      color: var(--ink-on-dark);
+    }
+
+    .action-btn:hover {
+      background-color: var(--conduit-cobalt);
+      border-color: var(--conduit-cobalt);
+      color: var(--ink-on-dark);
+    }
+
+    .action-btn-secondary {
+      background-color: var(--chamber-paper);
+      color: var(--ink-primary);
+    }
+
+    .action-btn-secondary:hover {
+      background-color: var(--chamber-recessed);
+      color: var(--ink-primary);
+    }
+
+    .summary-strip {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 12px;
+      border-top: 1px solid var(--rule-structural);
+      padding-top: 16px;
+    }
+
+    @media (max-width: 760px) {
+      .doc-header {
+        padding: 18px 16px;
+      }
+
+      .summary-strip {
+        grid-template-columns: minmax(0, 1fr);
+      }
+    }
+
+    .summary-cell {
+      background-color: var(--hull-canvas);
+      border: 1px solid var(--rule-structural);
+      border-left: 3px solid var(--conduit-cobalt);
+      padding: 12px 14px;
+    }
+
+    .summary-cell strong {
+      display: block;
+      font-family: var(--font-mono);
+      font-size: 0.74rem;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      color: var(--ink-quiet);
+    }
+
+    .summary-cell span {
+      display: block;
+      margin-top: 3px;
+      font-weight: 700;
+      color: var(--ink-primary);
+      font-size: 0.96rem;
+    }
+
+    .summary-cell small {
+      display: block;
+      margin-top: 4px;
+      color: var(--ink-body);
+      font-size: 0.84rem;
+      line-height: 1.45;
+    }
+
+    /* Section Frames */
+    .manual-section {
+      background-color: var(--chamber-paper);
+      border: 1px solid var(--rule-structural);
+      padding: 24px 26px;
+      scroll-margin-top: 72px;
+    }
+
+    @media (max-width: 760px) {
+      .manual-section {
+        padding: 18px 14px;
+        scroll-margin-top: 108px;
+      }
+    }
+
+    .section-header {
+      border-bottom: 2px solid var(--ink-primary);
+      padding-bottom: 10px;
+      margin-bottom: 16px;
+    }
+
+    .section-tag {
+      font-family: var(--font-mono);
+      font-size: 0.74rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.07em;
+      color: var(--conduit-cobalt);
+      display: block;
+      margin-bottom: 3px;
+    }
+
+    .manual-section h2 {
+      font-size: clamp(1.25rem, 2.2vw, 1.55rem);
+      line-height: 1.22;
+      color: var(--ink-primary);
+    }
+
+    .manual-section h3 {
+      font-size: 1.06rem;
+      line-height: 1.3;
+      color: var(--ink-primary);
+      margin-top: 22px;
+      margin-bottom: 10px;
+    }
+
+    .section-intro {
+      max-width: 68ch;
+      color: var(--ink-body);
+      margin-bottom: 16px;
+    }
+
+    /* Figure / Diagram Box */
+    .diagram-bulkhead {
+      background-color: var(--bulkhead-navy);
+      color: var(--ink-on-dark);
+      border: 1px solid var(--bulkhead-well);
+      padding: 16px;
+      margin-top: 12px;
+    }
+
+    .diagram-header-row {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: baseline;
+      gap: 8px;
+      margin-bottom: 12px;
+    }
+
+    .diagram-title {
+      font-family: var(--font-mono);
+      font-size: 0.85rem;
+      font-weight: 700;
+      color: var(--seal-gold);
+    }
+
+    .scroll-hint {
+      font-family: var(--font-mono);
+      font-size: 0.74rem;
+      color: var(--ink-on-dark-muted);
+    }
+
+    .scroll-region {
+      width: 100%;
+      overflow-x: auto;
+      -webkit-overflow-scrolling: touch;
+      border: 1px solid #24435c;
+      background-color: var(--bulkhead-well);
+    }
+
+    .scroll-region svg {
+      display: block;
+      width: 100%;
+      min-width: 780px;
+      height: auto;
+    }
+
+    .manual-section p,
+    .manual-section li,
+    .manual-section dd {
+      overflow-wrap: anywhere;
+    }
+
+    .light-scroll-region {
+      width: 100%;
+      overflow-x: auto;
+      -webkit-overflow-scrolling: touch;
+      border: 1px solid var(--rule-structural);
+      background-color: var(--chamber-paper);
+      margin-top: 14px;
+    }
+
+    /* Native Disclosures */
+    details.manual-details {
+      margin-top: 16px;
+      border: 1px solid var(--rule-structural);
+      background-color: var(--hull-canvas);
+    }
+
+    details.manual-details summary {
+      cursor: pointer;
+      list-style-position: inside;
+      padding: 12px 14px;
+      min-height: 44px;
+      font-weight: 700;
+      color: var(--ink-primary);
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    details.manual-details summary:hover {
+      background-color: var(--chamber-recessed);
+    }
+
+    details.manual-details .details-body {
+      padding: 0 14px 14px;
+      border-top: 1px solid var(--rule-structural);
+      font-size: 0.93rem;
+      color: var(--ink-body);
+    }
+
+    details.manual-details .details-body ul {
+      padding-left: 20px;
+      margin-top: 10px;
+    }
+
+    details.manual-details .details-body li {
+      margin-bottom: 6px;
+    }
+
+    /* Simulation Notice Banner */
+    .sim-banner {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding: 10px 14px;
+      background-color: var(--seal-brass-soft);
+      border: 1px solid #d5b473;
+      border-left: 4px solid var(--seal-brass);
+      color: var(--ink-primary);
+      font-size: 0.9rem;
+      margin-bottom: 16px;
+    }
+
+    .sim-banner strong {
+      color: var(--seal-brass);
+      font-family: var(--font-mono);
+      font-size: 0.8rem;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+    }
+
+    /* Interactive Controls */
+    .control-deck {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr);
+      gap: 14px;
+      padding: 16px;
+      background-color: var(--hull-canvas);
+      border: 1px solid var(--rule-structural);
+      margin-bottom: 16px;
+    }
+
+    .control-group-header {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+      margin-bottom: 8px;
+    }
+
+    .control-label {
+      font-family: var(--font-mono);
+      font-size: 0.78rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      color: var(--ink-primary);
+    }
+
+    .button-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+
+    .ctrl-btn {
+      min-height: 44px;
+      padding: 8px 13px;
+      border: 1.5px solid var(--ink-primary);
+      background-color: var(--chamber-paper);
+      color: var(--ink-primary);
+      font-family: var(--font-sans);
+      font-size: 0.9rem;
+      font-weight: 600;
+      cursor: pointer;
+      text-align: left;
+      transition: background-color 0.12s ease, color 0.12s ease;
+    }
+
+    .ctrl-btn:hover {
+      background-color: var(--chamber-recessed);
+    }
+
+    .ctrl-btn[aria-pressed="true"] {
+      background-color: var(--bulkhead-navy);
+      border-color: var(--bulkhead-navy);
+      color: var(--ink-on-dark);
+      box-shadow: inset 0 -3px 0 var(--seal-gold);
+    }
+
+    .reset-btn {
+      min-height: 44px;
+      padding: 8px 13px;
+      border: 1.5px solid var(--conduit-cobalt);
+      background-color: var(--chamber-paper);
+      color: var(--conduit-cobalt);
+      font-family: var(--font-mono);
+      font-size: 0.8rem;
+      font-weight: 700;
+      cursor: pointer;
+    }
+
+    .reset-btn:hover {
+      background-color: var(--conduit-cobalt-soft);
+    }
+
+    .live-announce {
+      font-family: var(--font-mono);
+      font-size: 0.82rem;
+      color: var(--ink-body);
+      padding: 8px 12px;
+      background-color: var(--chamber-recessed);
+      border-left: 3px solid var(--conduit-cobalt);
+      margin-bottom: 12px;
+    }
+
+    /* Mode Panel Output */
+    .readout-card {
+      border: 2px solid var(--bulkhead-navy);
+      background-color: var(--chamber-paper);
+      padding: 18px;
+      overflow-wrap: anywhere;
+    }
+
+    .readout-top {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding-bottom: 12px;
+      border-bottom: 1px solid var(--rule-structural);
+      margin-bottom: 12px;
+    }
+
+    .status-pill {
+      display: inline-block;
+      padding: 4px 10px;
+      font-family: var(--font-mono);
+      font-size: 0.76rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      border: 1px solid currentColor;
+    }
+
+    .status-allow {
+      background-color: var(--pass-pine-soft);
+      color: var(--pass-pine);
+    }
+
+    .status-warn {
+      background-color: var(--seal-brass-soft);
+      color: var(--seal-brass);
+    }
+
+    .status-deny {
+      background-color: var(--breach-carmine-soft);
+      color: var(--breach-carmine);
+    }
+
+    .readout-summary {
+      color: var(--ink-body);
+      margin-bottom: 12px;
+      max-width: 68ch;
+    }
+
+    .cmd-block {
+      background-color: var(--bulkhead-well);
+      color: var(--ink-on-dark);
+      padding: 12px 14px;
+      font-family: var(--font-mono);
+      font-size: 0.84rem;
+      line-height: 1.5;
+      overflow-x: auto;
+      border-left: 3px solid var(--seal-gold);
+      margin-bottom: 14px;
+    }
+
+    .spec-quad {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 12px;
+    }
+
+    @media (max-width: 720px) {
+      .spec-quad {
+        grid-template-columns: minmax(0, 1fr);
+      }
+    }
+
+    .spec-box {
+      background-color: var(--hull-canvas);
+      border: 1px solid var(--rule-structural);
+      padding: 12px;
+    }
+
+    .spec-box h4 {
+      font-family: var(--font-mono);
+      font-size: 0.76rem;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      color: var(--conduit-cobalt);
+      margin-bottom: 6px;
+    }
+
+    .spec-box p,
+    .spec-box ul {
+      font-size: 0.9rem;
+      color: var(--ink-body);
+    }
+
+    .spec-box ul {
+      padding-left: 18px;
+    }
+
+    .spec-box li {
+      margin-bottom: 4px;
+    }
+
+    /* Tables */
+    table.data-table {
+      width: 100%;
+      border-collapse: collapse;
+      min-width: 640px;
+      font-size: 0.9rem;
+    }
+
+    table.data-table caption {
+      text-align: left;
+      font-weight: 700;
+      padding: 10px 12px;
+      background-color: var(--chamber-recessed);
+      border-bottom: 1px solid var(--rule-structural);
+      color: var(--ink-primary);
+    }
+
+    table.data-table th,
+    table.data-table td {
+      padding: 10px 12px;
+      border-bottom: 1px solid var(--rule-structural);
+      text-align: left;
+      vertical-align: top;
+    }
+
+    table.data-table th {
+      background-color: var(--bulkhead-navy);
+      color: var(--ink-on-dark);
+      font-size: 0.82rem;
+      font-family: var(--font-mono);
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+    }
+
+    table.data-table tbody tr:nth-child(even) td {
+      background-color: var(--hull-canvas);
+    }
+
+    /* Stage Stepper Track */
+    .stage-track {
+      display: grid;
+      grid-template-columns: repeat(6, minmax(0, 1fr));
+      gap: 6px;
+      margin-bottom: 12px;
+    }
+
+    @media (max-width: 900px) {
+      .stage-track {
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+      }
+    }
+
+    @media (max-width: 480px) {
+      .stage-track {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+      }
+    }
+
+    .stage-btn {
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+      min-height: 54px;
+      padding: 8px 10px;
+      border: 1.5px solid var(--ink-primary);
+      background-color: var(--chamber-paper);
+      color: var(--ink-primary);
+      cursor: pointer;
+      text-align: left;
+    }
+
+    .stage-btn:hover {
+      background-color: var(--chamber-recessed);
+    }
+
+    .stage-btn[aria-pressed="true"] {
+      background-color: var(--bulkhead-navy);
+      color: var(--ink-on-dark);
+      box-shadow: inset 0 -3px 0 var(--seal-gold);
+    }
+
+    .stage-num {
+      font-family: var(--font-mono);
+      font-size: 0.72rem;
+      font-weight: 700;
+      opacity: 0.85;
+    }
+
+    .stage-name {
+      font-size: 0.86rem;
+      font-weight: 700;
+      line-height: 1.2;
+    }
+
+    .invariant-banner {
+      margin-top: 12px;
+      padding: 10px 12px;
+      background-color: var(--conduit-cobalt-soft);
+      border-left: 3px solid var(--conduit-cobalt);
+      font-size: 0.9rem;
+      color: var(--ink-primary);
+    }
+
+    /* Threat Boundaries & Verification Cards */
+    .boundary-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 14px;
+      margin-top: 12px;
+    }
+
+    @media (max-width: 720px) {
+      .boundary-grid {
+        grid-template-columns: minmax(0, 1fr);
+      }
+    }
+
+    .boundary-card {
+      background-color: var(--hull-canvas);
+      border: 1px solid var(--rule-structural);
+      border-top: 3px solid var(--ink-primary);
+      padding: 14px;
+    }
+
+    .boundary-card h3 {
+      margin-top: 0;
+      margin-bottom: 6px;
+      font-size: 0.98rem;
+    }
+
+    .boundary-card p {
+      font-size: 0.9rem;
+      color: var(--ink-body);
+    }
+
+    .verify-split {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 14px;
+      margin-top: 14px;
+    }
+
+    @media (max-width: 720px) {
+      .verify-split {
+        grid-template-columns: minmax(0, 1fr);
+      }
+    }
+
+    .verify-card {
+      padding: 16px;
+      border: 1px solid var(--rule-structural);
+    }
+
+    .verify-pass {
+      background-color: var(--pass-pine-soft);
+      border-left: 4px solid var(--pass-pine);
+    }
+
+    .verify-pending {
+      background-color: var(--seal-brass-soft);
+      border-left: 4px solid var(--seal-brass);
+    }
+
+    .verify-card h3 {
+      margin-top: 0;
+      margin-bottom: 8px;
+      font-size: 1rem;
+    }
+
+    .verify-card ul {
+      padding-left: 18px;
+      font-size: 0.9rem;
+      color: var(--ink-body);
+    }
+
+    .verify-card li {
+      margin-bottom: 5px;
+    }
+
+    .source-list {
+      list-style: none;
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 8px;
+      margin-top: 10px;
+    }
+
+    @media (max-width: 680px) {
+      .source-list {
+        grid-template-columns: minmax(0, 1fr);
+      }
+    }
+
+    .source-list li {
+      background-color: var(--chamber-paper);
+      border: 1px solid var(--rule-structural);
+      padding: 8px 10px;
+      font-size: 0.88rem;
+    }
+
+    .doc-footer {
+      background-color: var(--bulkhead-navy);
+      color: var(--ink-on-dark-muted);
+      border-top: 3px solid var(--seal-gold);
+      padding: 18px 24px;
+      font-size: 0.88rem;
+    }
+
+    .footer-inner {
+      max-width: 1360px;
+      margin: 0 auto;
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      gap: 10px;
+    }
+
+    .doc-footer a {
+      color: var(--seal-gold);
+    }
+
+    .doc-footer a:hover {
+      color: var(--ink-on-dark);
+      background: transparent;
+    }
+  </style>
+</head>
+<body>
+  <a href="#main-content" class="skip-link">Skip to main content</a>
+
+  <header class="nav-wrapper">
+    <nav class="nav-container" aria-label="Section navigation">
+      <a href="#overview" class="nav-brand">
+        <span class="brand-seal" aria-hidden="true"></span>
+        <span>Breakwater Containment Manual</span>
+      </a>
+      <ul class="nav-links">
+        <li><a href="#overview">Overview</a></li>
+        <li><a href="#modes">Auth Modes</a></li>
+        <li><a href="#pipeline">Launch Pipeline</a></li>
+        <li><a href="#boundaries">Boundaries</a></li>
+        <li><a href="#try-it">Try It</a></li>
+        <li><a href="#sources">Sources</a></li>
+      </ul>
+    </nav>
+  </header>
+
+  <div class="manual-shell">
+    <aside class="spec-rail" aria-label="Pinned architecture specification">
+      <div class="rail-heading">Containment Dossier</div>
+      <div class="rail-grid">
+        <div class="rail-field">
+          <strong>Pinned Repository Revision</strong>
+          <code>af408f8a26b61397ca06e37b003732948ec22ad6</code>
+        </div>
+        <div class="rail-field">
+          <strong>OpenShell Pin</strong>
+          <span>v0.1.11 (<code>2b03ec2d</code>)</span>
+        </div>
+        <div class="rail-field">
+          <strong>Compute Driver</strong>
+          <span>Docker only (ADR 0005 &amp; 0006)</span>
+        </div>
+        <div class="rail-field">
+          <strong>Runtime Images</strong>
+          <code>quay.io/ai-openshell/{sandbox,supervisor}:0.1.11</code>
+        </div>
+        <div class="rail-field">
+          <strong>Reference Harness</strong>
+          <span>Codex 0.159.2 (Docker)</span>
+        </div>
+        <div class="rail-field">
+          <strong>Documented Examples</strong>
+          <span>Claude Code, Grok, Kilo, Muse</span>
+        </div>
+      </div>
+      <div class="stance-seal">Offline Self-Contained Reference</div>
+    </aside>
+
+    <main id="main-content">
+      <header class="doc-header">
+        <div class="context-eyebrow">Breakwater | OpenShell v0.1.11 | Docker Compute Driver</div>
+        <h1>Breakwater: Docker sandboxes for coding agents</h1>
+        <p class="lead-paragraph">
+          Breakwater generates gateway configuration, Landlock and egress policies, and per-harness Docker images so coding-agent CLIs edit one dedicated project folder without inheriting host credentials or dotfiles. This page maps the trust boundary, subscription vs API-key routing, six-stage launch flow, and what is verified today.
+        </p>
+        <div class="hero-actions">
+          <a href="#modes" class="action-btn">Compare Auth Modes</a>
+          <a href="#pipeline" class="action-btn action-btn-secondary">Trace Launch Pipeline</a>
+        </div>
+        <div class="summary-strip" role="region" aria-label="Key containment facts">
+          <div class="summary-cell">
+            <strong>Compute Driver</strong>
+            <span>Docker only (v0.1.11)</span>
+            <small>Requires <code>enable_bind_mounts = true</code> and <code>resource_admission.enabled = false</code> in <code>docker.toml</code>.</small>
+          </div>
+          <div class="summary-cell">
+            <strong>Host Exposure</strong>
+            <span>Zero host home mounts</span>
+            <small>No <code>~/.ssh</code>, <code>~/.config/gh</code>, shell profiles, or existing host CLI logins are mounted.</small>
+          </div>
+          <div class="summary-cell">
+            <strong>Verification Scope</strong>
+            <span>1 Reference + 4 Examples</span>
+            <small>Unit simulation + artifact-pinned Codex tests pass; live <code>v0.1.11</code> gateway acceptance stays open.</small>
+          </div>
+        </div>
+      </header>
+
+      <section id="overview" class="manual-section" aria-labelledby="overview-heading">
+        <div class="section-header">
+          <span class="section-tag">Figure 1 | Topology</span>
+          <h2 id="overview-heading">Docker Containment Boundary and Egress Path</h2>
+        </div>
+        <p class="section-intro">
+          On the host, Breakwater checks project structure and reserves at most one subscription home per harness. OpenShell executes the CLI as PID 1 inside a UID/GID 1000 Docker container with Landlock filesystem rules and default-deny outbound HTTPS filtering.
+        </p>
+
+        <div class="diagram-bulkhead dark-focus-surface">
+          <div class="diagram-header-row">
+            <span class="diagram-title">Host Exclusion, Local Gateway Control Plane, and Container Boundary</span>
+            <span class="scroll-hint">Scroll horizontally on small screens</span>
+          </div>
+          <div class="scroll-region" role="region" tabindex="0" aria-label="Scrollable topology diagram of Breakwater Docker isolation">
+            <svg viewBox="0 0 1120 430" xmlns="http://www.w3.org/2000/svg" role="img" aria-labelledby="fig1-title fig1-desc">
+              <title id="fig1-title">Figure 1: Breakwater Docker-only containment topology</title>
+              <desc id="fig1-desc">Diagram comparing host assets excluded from sandboxes, host preflight and local mTLS gateway providers on 127.0.0.1:17670, read-write project and conditional subscription mounts into the UID 1000 container, and filtered HTTPS egress to model inference hosts and read-only GitHub.</desc>
+              <defs>
+                <marker id="arrow-cyan" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+                  <path d="M 0 1 L 10 5 L 0 9 z" fill="#5cc8ff" />
+                </marker>
+                <marker id="arrow-gold" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+                  <path d="M 0 1 L 10 5 L 0 9 z" fill="#f2b938" />
+                </marker>
+                <marker id="arrow-mint" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+                  <path d="M 0 1 L 10 5 L 0 9 z" fill="#47d19c" />
+                </marker>
+              </defs>
+
+              <!-- Zone 1: Host Excluded Assets -->
+              <rect x="16" y="20" width="296" height="236" rx="3" fill="#231218" stroke="#ff8a90" stroke-width="2" stroke-dasharray="6 4" />
+              <text x="32" y="45" fill="#ff8a90" font-family="ui-monospace, monospace" font-size="11" font-weight="700">HOST EXCLUDED ASSETS</text>
+              <text x="32" y="67" fill="#edf3f7" font-family="sans-serif" font-size="13" font-weight="700">Never Mounted in Container</text>
+              <text x="32" y="96" fill="#f6d5d8" font-family="ui-monospace, monospace" font-size="11">- ~/.ssh, ~/.netrc, ~/.zshrc</text>
+              <text x="32" y="119" fill="#f6d5d8" font-family="ui-monospace, monospace" font-size="11">- ~/.config/gh, ~/.agents</text>
+              <text x="32" y="142" fill="#f6d5d8" font-family="ui-monospace, monospace" font-size="11">- Host ~/.codex, ~/.claude, ~/.grok</text>
+              <text x="32" y="165" fill="#f6d5d8" font-family="ui-monospace, monospace" font-size="11">- Unrelated workdir repositories</text>
+              <rect x="32" y="192" width="264" height="46" rx="2" fill="#3a161d" stroke="#ff8a90" stroke-width="1" />
+              <text x="44" y="211" fill="#ff8a90" font-family="ui-monospace, monospace" font-size="11" font-weight="700">BLOCKED BY CLI PREFLIGHT</text>
+              <text x="44" y="227" fill="#edf3f7" font-family="sans-serif" font-size="11">Host $HOME and credential filenames</text>
+
+              <!-- Zone 2: Host Launcher + Gateway -->
+              <rect x="16" y="274" width="296" height="136" rx="3" fill="#132a3c" stroke="#f2b938" stroke-width="2" />
+              <text x="32" y="298" fill="#f2b938" font-family="ui-monospace, monospace" font-size="11" font-weight="700">HOST LAUNCHER (coding.py)</text>
+              <text x="32" y="321" fill="#edf3f7" font-family="ui-monospace, monospace" font-size="11">1. project_check (.bare + filenames)</text>
+              <text x="32" y="343" fill="#edf3f7" font-family="ui-monospace, monospace" font-size="11">2. openshell == 0.1.11 + loopback</text>
+              <text x="32" y="365" fill="#edf3f7" font-family="ui-monospace, monospace" font-size="11">3. subscription_slot flock (.lock)</text>
+              <text x="32" y="387" fill="#edf3f7" font-family="ui-monospace, monospace" font-size="11">4. --no-auto-providers + JSON policy</text>
+
+              <!-- Zone 3: Local OpenShell Gateway -->
+              <rect x="352" y="20" width="308" height="390" rx="3" fill="#132a3c" stroke="#5cc8ff" stroke-width="2" />
+              <text x="368" y="45" fill="#5cc8ff" font-family="ui-monospace, monospace" font-size="11" font-weight="700">OPENSHELL GATEWAY (v0.1.11)</text>
+              <text x="368" y="67" fill="#edf3f7" font-family="sans-serif" font-size="13" font-weight="700">Local mTLS Service (127.0.0.1:17670)</text>
+
+              <rect x="368" y="84" width="276" height="86" rx="2" fill="#081520" stroke="#2d5473" stroke-width="1" />
+              <text x="378" y="104" fill="#f2b938" font-family="ui-monospace, monospace" font-size="11" font-weight="700">docker.toml (Docker Driver)</text>
+              <text x="378" y="124" fill="#edf3f7" font-family="ui-monospace, monospace" font-size="10.5">quay.io/ai-openshell/sandbox:0.1.11</text>
+              <text x="378" y="141" fill="#edf3f7" font-family="ui-monospace, monospace" font-size="10.5">quay.io/ai-openshell/supervisor:0.1.11</text>
+              <text x="378" y="159" fill="#b4c8d8" font-family="ui-monospace, monospace" font-size="10.5">bind_mounts=true | admission=false</text>
+
+              <rect x="368" y="184" width="276" height="104" rx="2" fill="#081520" stroke="#2d5473" stroke-width="1" />
+              <text x="378" y="204" fill="#47d19c" font-family="ui-monospace, monospace" font-size="11" font-weight="700">GATEWAY-HELD PROVIDERS</text>
+              <text x="378" y="224" fill="#edf3f7" font-family="ui-monospace, monospace" font-size="11">breakwater-github (GH_TOKEN)</text>
+              <text x="378" y="242" fill="#edf3f7" font-family="ui-monospace, monospace" font-size="11">API mode: breakwater-&lt;harness&gt;</text>
+              <text x="378" y="261" fill="#b4c8d8" font-family="sans-serif" font-size="11">Injected onto approved HTTPS</text>
+              <text x="378" y="276" fill="#b4c8d8" font-family="sans-serif" font-size="11">endpoints; never stored in image</text>
+
+              <rect x="368" y="302" width="276" height="92" rx="2" fill="#081520" stroke="#2d5473" stroke-width="1" />
+              <text x="378" y="322" fill="#5cc8ff" font-family="ui-monospace, monospace" font-size="11" font-weight="700">HOST-OWNED STATE &amp; BINDS</text>
+              <text x="378" y="342" fill="#edf3f7" font-family="ui-monospace, monospace" font-size="11">RW: &lt;project&gt; (.bare + tasks)</text>
+              <text x="378" y="361" fill="#edf3f7" font-family="ui-monospace, monospace" font-size="11">RW (sub): harness-homes/&lt;cli&gt;</text>
+              <text x="378" y="380" fill="#b4c8d8" font-family="ui-monospace, monospace" font-size="10.5">mapped to /home/sandbox (UID 1000)</text>
+
+              <!-- Zone 4: Docker Sandbox Container -->
+              <rect x="700" y="20" width="404" height="256" rx="3" fill="#f6f9fb" stroke="#5cc8ff" stroke-width="2.5" />
+              <text x="716" y="45" fill="#144982" font-family="ui-monospace, monospace" font-size="11" font-weight="700">DOCKER SANDBOX CONTAINER (UID/GID 1000)</text>
+              <text x="716" y="67" fill="#0d1f2d" font-family="sans-serif" font-size="13" font-weight="700">local/breakwater-&lt;harness&gt;:pinned + Landlock</text>
+
+              <rect x="716" y="82" width="372" height="62" rx="2" fill="#0d1f2d" />
+              <text x="728" y="102" fill="#f2b938" font-family="ui-monospace, monospace" font-size="11" font-weight="700">PID 1: /usr/local/bin/breakwater-start</text>
+              <text x="728" y="120" fill="#edf3f7" font-family="ui-monospace, monospace" font-size="10.5">refresh-home.py (sub) -&gt; exec harness CLI</text>
+              <text x="728" y="135" fill="#b4c8d8" font-family="ui-monospace, monospace" font-size="10">Codex adds --sandbox danger-full-access</text>
+
+              <rect x="716" y="156" width="174" height="104" rx="2" fill="#eaeff2" stroke="#b8c8d2" stroke-width="1" />
+              <text x="726" y="176" fill="#144982" font-family="ui-monospace, monospace" font-size="11" font-weight="700">READ-ONLY PATHS</text>
+              <text x="726" y="196" fill="#0d1f2d" font-family="ui-monospace, monospace" font-size="10.5">/usr, /lib, /lib64</text>
+              <text x="726" y="214" fill="#0d1f2d" font-family="ui-monospace, monospace" font-size="10.5">/etc, /proc, /dev/urandom</text>
+              <text x="726" y="232" fill="#0d1f2d" font-family="ui-monospace, monospace" font-size="10.5">/opt/breakwater</text>
+              <text x="726" y="249" fill="#486073" font-family="ui-monospace, monospace" font-size="10">(/opt/kilo for Kilo only)</text>
+
+              <rect x="900" y="156" width="188" height="104" rx="2" fill="#e7f4ee" stroke="#0f6346" stroke-width="1.5" />
+              <text x="910" y="176" fill="#0f6346" font-family="ui-monospace, monospace" font-size="11" font-weight="700">READ-WRITE PATHS</text>
+              <text x="910" y="196" fill="#0d1f2d" font-family="ui-monospace, monospace" font-size="10.5">/workspace, /tmp, /dev/null</text>
+              <text x="910" y="214" fill="#0d1f2d" font-family="ui-monospace, monospace" font-size="10.5">&lt;project&gt; (.bare + tasks)</text>
+              <text x="910" y="232" fill="#0d1f2d" font-family="ui-monospace, monospace" font-size="10.5">/home/sandbox</text>
+              <text x="910" y="249" fill="#0f6346" font-family="sans-serif" font-size="10.5">Workdir: task worktree</text>
+
+              <!-- Zone 5: Approved Outbound Endpoints -->
+              <rect x="700" y="296" width="404" height="114" rx="3" fill="#0d1f2d" stroke="#47d19c" stroke-width="2" />
+              <text x="716" y="319" fill="#47d19c" font-family="ui-monospace, monospace" font-size="11" font-weight="700">ENFORCED HTTPS EGRESS (PORT 443 ONLY)</text>
+              <text x="716" y="341" fill="#edf3f7" font-family="ui-monospace, monospace" font-size="11">Model binary -&gt; pinned inference or auth host</text>
+              <text x="716" y="361" fill="#edf3f7" font-family="ui-monospace, monospace" font-size="11">git / gh -&gt; api.github.com (RO) + github.com fetch</text>
+              <text x="716" y="384" fill="#ff8a90" font-family="ui-monospace, monospace" font-size="11" font-weight="700">Default-Deny: Push, PyPI, npm, web blocked</text>
+
+              <!-- Arrows -->
+              <line x1="312" y1="342" x2="350" y2="342" stroke="#f2b938" stroke-width="2.5" marker-end="url(#arrow-gold)" />
+              <line x1="660" y1="142" x2="698" y2="142" stroke="#5cc8ff" stroke-width="2.5" marker-end="url(#arrow-cyan)" />
+              <line x1="902" y1="276" x2="902" y2="294" stroke="#47d19c" stroke-width="2.5" marker-end="url(#arrow-mint)" />
+            </svg>
+          </div>
+        </div>
+
+        <details class="manual-details">
+          <summary>Text equivalent of Figure 1 (zones, mounts, and egress rules)</summary>
+          <div class="details-body">
+            <ul>
+              <li><strong>Host assets excluded:</strong> <code>~/.ssh</code>, <code>~/.netrc</code>, <code>~/.config/gh</code>, <code>~/.agents</code>, <code>~/.zshrc</code>, existing host <code>~/.codex</code>/<code>~/.claude</code>/<code>~/.grok</code>, and unrelated repositories are never bind-mounted. Preflight also refuses <code>$HOME</code> as a project mount.</li>
+              <li><strong>Host launcher (<code>boilerplate/coding.py</code>):</strong> Verifies <code>project_check</code> (<code>.bare</code> directory plus filename-only credential check across all siblings), requires local <code>openshell</code> and gateway version <code>0.1.11</code> on localhost using driver <code>["docker"]</code>, takes an exclusive <code>flock</code> + <code>sandbox list</code> lock in subscription mode, and passes <code>--no-auto-providers</code>.</li>
+              <li><strong>Gateway (<code>127.0.0.1:17670</code>):</strong> Reads <code>~/.config/openshell/breakwater-docker.toml</code> (<code>quay.io/ai-openshell/sandbox:0.1.11</code> and <code>supervisor:0.1.11</code>, <code>enable_bind_mounts = true</code>, <code>resource_admission.enabled = false</code>), holds <code>breakwater-github</code> (<code>GH_TOKEN</code>) and optional API keys, and injects credentials only onto allowlisted endpoints.</li>
+              <li><strong>Sandbox container (UID/GID 1000):</strong> Runs <code>breakwater-start</code> as PID 1, enforces Landlock <code>hard_requirement</code>, keeps OS trees and <code>/opt/breakwater</code> read-only, mounts the unique project folder read-write, and in subscription mode mounts <code>~/.local/state/breakwater/harness-homes/&lt;harness&gt;</code> on <code>/home/sandbox</code>.</li>
+              <li><strong>Enforced egress (port 443):</strong> Model CLI binary can reach only its pinned inference or subscription auth host; <code>git</code>, <code>gh</code>, and <code>git-remote-https</code> can only read GitHub REST/GraphQL or clone/fetch (<code>GET</code>, <code>HEAD</code>, <code>OPTIONS</code>, <code>POST /**/git-upload-pack</code>). All other network access is blocked by policy.</li>
+            </ul>
+          </div>
+        </details>
+      </section>
+
+      <section id="modes" class="manual-section" aria-labelledby="modes-heading">
+        <div class="section-header">
+          <span class="section-tag">Primary Interactive Explorer</span>
+          <h2 id="modes-heading">Subscription Mode vs API Key Mode vs Login Sandbox</h2>
+        </div>
+        <div class="sim-banner" role="note">
+          <span><strong>Simulation</strong> Outputs below mirror <code>boilerplate/coding.py</code> policy and mount generation rules on a fixed example path (not live gateway output).</span>
+          <span>Shared example: <code>$HOME/workdir/projects/my-project/task</code></span>
+        </div>
+
+        <div class="control-deck" aria-label="Authentication mode and harness controls">
+          <div>
+            <div class="control-group-header">
+              <span class="control-label">1. Select Launch Mode</span>
+              <button type="button" id="reset-modes-btn" class="reset-btn">Reset to Codex Subscription</button>
+            </div>
+            <div class="button-row" role="group" aria-label="Launch mode">
+              <button type="button" class="ctrl-btn" data-mode="subscription" aria-pressed="true">Subscription (default)</button>
+              <button type="button" class="ctrl-btn" data-mode="api-key" aria-pressed="false">API Key (--api-key)</button>
+              <button type="button" class="ctrl-btn" data-mode="login" aria-pressed="false">Subscription Login (coding-login)</button>
+            </div>
+          </div>
+          <div>
+            <div class="control-group-header">
+              <span class="control-label">2. Select Harness CLI</span>
+            </div>
+            <div class="button-row" role="group" aria-label="Harness CLI">
+              <button type="button" class="ctrl-btn" data-harness="codex" aria-pressed="true">Codex (reference)</button>
+              <button type="button" class="ctrl-btn" data-harness="claude" aria-pressed="false">Claude Code (example)</button>
+              <button type="button" class="ctrl-btn" data-harness="grok" aria-pressed="false">Grok (example)</button>
+              <button type="button" class="ctrl-btn" data-harness="kilo" aria-pressed="false">Kilo (API only)</button>
+              <button type="button" class="ctrl-btn" data-harness="muse" aria-pressed="false">Muse (API only)</button>
+            </div>
+          </div>
+        </div>
+
+        <div id="mode-status" class="live-announce" role="status" aria-live="polite">
+          Selected Codex (reference) in Subscription (default) mode: allowed project launch with dedicated subscription home.
+        </div>
+
+        <div id="mode-panel" class="readout-card">
+          <div class="readout-top">
+            <h3 id="mode-title" style="margin:0;">Codex (reference): Subscription Project Launch</h3>
+            <span id="mode-badge" class="status-pill status-allow">ALLOWED: Subscription Project Launch</span>
+          </div>
+          <p id="mode-summary" class="readout-summary">
+            Mounts the unique project folder and Codex's private Breakwater subscription home (<code>~/.local/state/breakwater/harness-homes/codex</code> on <code>/home/sandbox</code>), attaches only <code>breakwater-github</code>, and lets Codex talk to <code>chatgpt.com:443</code>.
+          </p>
+          <pre id="mode-command" class="cmd-block">./setup coding-launch --gateway coding --name project-codex --harness codex \
+  --project "$project" --worktree "$project/task"</pre>
+          <div class="spec-quad">
+            <div class="spec-box">
+              <h4>Docker Bind Mounts (--driver-config-json)</h4>
+              <p id="mode-mounts">Read-write unique project folder (.bare + task worktrees) + read-write ~/.local/state/breakwater/harness-homes/codex onto /home/sandbox.</p>
+            </div>
+            <div class="spec-box">
+              <h4>Gateway Providers &amp; Keys</h4>
+              <p id="mode-providers">Attaches breakwater-github (GH_TOKEN). Sets BREAKWATER_SUBSCRIPTION=1 and unsets OPENAI_API_KEY inside container startup.</p>
+            </div>
+            <div class="spec-box">
+              <h4>Allowed Outbound HTTPS Endpoints</h4>
+              <p id="mode-egress">/usr/local/bin/codex -&gt; chatgpt.com:443 (HTTP + WebSocket); git/gh -&gt; api.github.com:443 (RO) and github.com:443 (RO fetch).</p>
+            </div>
+            <div class="spec-box">
+              <h4>Reservation, Refresh &amp; Startup Behavior</h4>
+              <p id="mode-startup">Acquires exclusive .lock flock + verifies no active sandbox owns the home; requires .codex/auth.json; refresh-home.py updates baked rules/skills; passes --sandbox danger-full-access.</p>
+            </div>
+          </div>
+        </div>
+
+        <h3>Quick Reference Across All Three Modes (No-JS Table)</h3>
+        <div class="light-scroll-region" role="region" tabindex="0" aria-label="Static comparison across Breakwater launch modes">
+          <table class="data-table">
+            <caption>Launcher behavior by mode in <code>boilerplate/coding.py</code></caption>
+            <thead>
+              <tr>
+                <th scope="col">Dimension</th>
+                <th scope="col">Subscription (default for Codex, Claude, Grok)</th>
+                <th scope="col">API Key (<code>--api-key</code>, or Kilo/Muse default)</th>
+                <th scope="col">Subscription Login (<code>coding-login</code>)</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <th scope="row">Project folder mount</th>
+                <td>Read-write unique project folder (<code>.bare</code> + worktrees)</td>
+                <td>Read-write unique project folder (<code>.bare</code> + worktrees)</td>
+                <td>None (no project mounted; workdir <code>/workspace</code>)</td>
+              </tr>
+              <tr>
+                <th scope="row">Subscription home</th>
+                <td>Read-write on <code>/home/sandbox</code>; fails if expected auth file missing</td>
+                <td>Never mounted; stateless image home only</td>
+                <td>Read-write on <code>/home/sandbox</code>; saves initial OAuth session file</td>
+              </tr>
+              <tr>
+                <th scope="row">Default providers</th>
+                <td><code>breakwater-github</code> only</td>
+                <td><code>breakwater-&lt;harness&gt;</code> + <code>breakwater-github</code></td>
+                <td>None (<code>[]</code>)</td>
+              </tr>
+              <tr>
+                <th scope="row"><code>.lock</code> reservation</th>
+                <td>Exclusive <code>flock</code> + <code>openshell sandbox list</code> check</td>
+                <td>None; multiple API sandboxes can run concurrently</td>
+                <td>Exclusive <code>flock</code>; sandbox deleted automatically on auth save</td>
+              </tr>
+              <tr>
+                <th scope="row">GitHub policy rule</th>
+                <td>Read-only REST, GraphQL, clone/fetch included</td>
+                <td>Read-only REST, GraphQL, clone/fetch included</td>
+                <td>Omitted during login (auth + inference hosts only)</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <section id="pipeline" class="manual-section" aria-labelledby="pipeline-heading">
+        <div class="section-header">
+          <span class="section-tag">Lifecycle &amp; Guardrails</span>
+          <h2 id="pipeline-heading">Six-Stage Launch Pipeline and Refusal Scenarios</h2>
+        </div>
+        <p class="section-intro">
+          Follow a Codex launch from unprivileged configuration generation through container teardown, or trigger the failure paths enforced by <code>tests/test_coding.py</code>.
+        </p>
+
+        <h3>Part A: Step Through the Six Stages</h3>
+        <div class="control-group-header">
+          <span class="control-label">Select Pipeline Stage</span>
+          <button type="button" id="reset-stage-btn" class="reset-btn">Reset to Stage 1</button>
+        </div>
+        <div class="stage-track" role="group" aria-label="Six pipeline stages">
+          <button type="button" class="stage-btn" data-stage="1" aria-pressed="true">
+            <span class="stage-num">STAGE 01</span>
+            <span class="stage-name">Generate</span>
+          </button>
+          <button type="button" class="stage-btn" data-stage="2" aria-pressed="false">
+            <span class="stage-num">STAGE 02</span>
+            <span class="stage-name">Install &amp; Gateway</span>
+          </button>
+          <button type="button" class="stage-btn" data-stage="3" aria-pressed="false">
+            <span class="stage-num">STAGE 03</span>
+            <span class="stage-name">Stage &amp; Build</span>
+          </button>
+          <button type="button" class="stage-btn" data-stage="4" aria-pressed="false">
+            <span class="stage-num">STAGE 04</span>
+            <span class="stage-name">Preflight &amp; Lock</span>
+          </button>
+          <button type="button" class="stage-btn" data-stage="5" aria-pressed="false">
+            <span class="stage-num">STAGE 05</span>
+            <span class="stage-name">Policy &amp; Startup</span>
+          </button>
+          <button type="button" class="stage-btn" data-stage="6" aria-pressed="false">
+            <span class="stage-num">STAGE 06</span>
+            <span class="stage-name">Finish &amp; Delete</span>
+          </button>
+        </div>
+
+        <div id="stage-status" class="live-announce" role="status" aria-live="polite">
+          Showing Stage 1: Generate configuration without host mutations.
+        </div>
+
+        <div id="stage-panel" class="readout-card">
+          <div class="readout-top">
+            <h4 id="stage-title" style="margin:0; font-size:1.06rem;">Stage 1: Generate Gateway Profiles and Policies</h4>
+            <span id="stage-source" class="status-pill status-allow">coding.py:347-394</span>
+          </div>
+          <pre id="stage-command" class="cmd-block">./setup coding-setup --dest ./out/coding</pre>
+          <p id="stage-desc" class="readout-summary">
+            Writes <code>docker.toml</code> pinned to OpenShell <code>v0.1.11</code> (<code>2b03ec2d</code>) and Quay runtime images, five provider profiles (<code>breakwater-claude</code>, <code>breakwater-codex</code>, <code>breakwater-grok</code>, <code>breakwater-muse</code>, <code>breakwater-kilo</code>) plus <code>breakwater-github</code>, per-harness policy JSON files, and clean harness home templates without touching systemd, Docker, or secrets.
+          </p>
+          <div id="stage-invariant" class="invariant-banner">
+            <strong>Enforced invariant:</strong> Output destination directory must not already exist (<code>exist_ok=False</code>), mode <code>0700</code>, zero plaintext API keys stored.
+          </div>
+        </div>
+
+        <h3>Part B: Guardrail &amp; Refusal Simulator (<code>tests/test_coding.py</code>)</h3>
+        <div class="sim-banner" role="note">
+          <span><strong>Simulation</strong> Models documented refusal conditions checked before OpenShell creates a sandbox.</span>
+          <button type="button" id="reset-scenario-btn" class="reset-btn">Reset to Happy Path</button>
+        </div>
+        <div class="button-row" role="group" aria-label="Guardrail test scenarios" style="margin-bottom:12px;">
+          <button type="button" class="ctrl-btn" data-scenario="happy" aria-pressed="true">1. Valid Codex Subscription Launch</button>
+          <button type="button" class="ctrl-btn" data-scenario="env" aria-pressed="false">2. Blocked: .env in Sibling Worktree</button>
+          <button type="button" class="ctrl-btn" data-scenario="lock" aria-pressed="false">3. Blocked: Home Locked or Gateway Down</button>
+          <button type="button" class="ctrl-btn" data-scenario="drift" aria-pressed="false">4. Blocked: Version Drift or Non-Docker Driver</button>
+        </div>
+        <div id="scenario-result" class="readout-card" role="status" aria-live="polite">
+          <div class="readout-top">
+            <h4 id="scenario-title" style="margin:0;">Scenario 1: Valid Codex Subscription Launch</h4>
+            <span id="scenario-badge" class="status-pill status-allow">PASSES PREFLIGHT</span>
+          </div>
+          <p id="scenario-body" class="readout-summary">
+            Project <code>.bare</code> and task worktree belong to the same unique folder, only <code>.env.example</code> placeholder exists, host and gateway match <code>0.1.11</code> on localhost <code>docker</code>, <code>.codex/auth.json</code> is regular (non-symlink), and <code>.lock</code> is free. Launcher proceeds to <code>openshell sandbox create</code>.
+          </p>
+          <p id="scenario-ref" style="font-family:var(--font-mono); font-size:0.82rem; color:var(--ink-quiet);">
+            Covered by: test_launch_mounts_only_project_and_starts_harness_in_task_worktree, test_docker_codex_defaults_to_a_private_subscription_home_and_github_only
+          </p>
+        </div>
+
+        <details class="manual-details">
+          <summary>Full six-stage specification table (no-JS reference)</summary>
+          <div class="details-body">
+            <div class="light-scroll-region" role="region" tabindex="0" aria-label="Six-stage specification table">
+              <table class="data-table">
+                <thead>
+                  <tr>
+                    <th scope="col">Stage</th>
+                    <th scope="col">CLI Subcommand</th>
+                    <th scope="col">Source Lines</th>
+                    <th scope="col">Key Check or Boundary</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr>
+                    <td>1. Generate</td>
+                    <td><code>./setup coding-setup --dest ./out/coding</code></td>
+                    <td><code>coding.py:347-394</code></td>
+                    <td>Creates fresh <code>0700</code> output directory with <code>docker.toml</code>, providers, policies</td>
+                  </tr>
+                  <tr>
+                    <td>2. Install &amp; Gateway</td>
+                    <td><code>./setup coding-install</code> &amp; <code>coding-host-check</code></td>
+                    <td><code>coding.py:289-311</code></td>
+                    <td>Verifies upstream <code>install.sh</code> SHA-256 (<code>83d3bdc5...</code>) for <code>v0.1.11</code></td>
+                  </tr>
+                  <tr>
+                    <td>3. Stage &amp; Build</td>
+                    <td><code>./setup coding-build --harness codex ...</code></td>
+                    <td><code>coding.py:37-120</code></td>
+                    <td>Checks <code>artifacts.json</code> SHA-256 + no symlinks; empty Docker <code>--config</code></td>
+                  </tr>
+                  <tr>
+                    <td>4. Preflight &amp; Lock</td>
+                    <td><code>coding-project-check</code> / <code>coding-launch</code></td>
+                    <td><code>coding.py:165-265</code></td>
+                    <td><code>.bare</code> lineage, filename secret blocklist, <code>0.1.11</code> + <code>flock</code> reservation</td>
+                  </tr>
+                  <tr>
+                    <td>5. Policy &amp; Startup</td>
+                    <td><code>openshell sandbox create ... breakwater-start</code></td>
+                    <td><code>coding.py:46-68,266-286</code></td>
+                    <td><code>--no-auto-providers</code>, Landlock, atomic <code>refresh-home.py</code>, CLI args</td>
+                  </tr>
+                  <tr>
+                    <td>6. Finish &amp; Delete</td>
+                    <td><code>openshell --gateway coding sandbox delete ...</code></td>
+                    <td><code>sandboxed-agents.md:253-263</code></td>
+                    <td>Releases <code>.lock</code> ownership so next subscription launch can run safely</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </details>
+      </section>
+
+      <section id="boundaries" class="manual-section" aria-labelledby="boundaries-heading">
+        <div class="section-header">
+          <span class="section-tag">Threat Model &amp; Honest Limits</span>
+          <h2 id="boundaries-heading">Deliberate Tradeoffs and Verification Status</h2>
+        </div>
+        <p class="section-intro">
+          Breakwater chooses workstation reproducibility over zero-config magic and documents every trust assumption directly alongside what has and has not been tested live.
+        </p>
+
+        <div class="boundary-grid">
+          <article class="boundary-card">
+            <h3>Docker Bind Mounts (<code>resource_admission = false</code>)</h3>
+            <p><code>docker.toml</code> sets <code>enable_bind_mounts = true</code> and disables <code>resource_admission</code> because OpenShell <code>v0.1.11</code> cannot label raw host bind mounts. Any caller with access to local <code>openshell-gateway</code> could request other binds outside Breakwater.</p>
+          </article>
+          <article class="boundary-card">
+            <h3>Shared Project Trust Boundary</h3>
+            <p>The entire unique project folder (all sibling worktrees plus <code>.bare</code> Git metadata) mounts read-write so worktrees resolve cleanly. Agents working concurrently on the same project are trusted peers.</p>
+          </article>
+          <article class="boundary-card">
+            <h3>RW Subscription Home Risk</h3>
+            <p>Subscription runs bind <code>~/.local/state/breakwater/harness-homes/&lt;harness&gt;</code> read-write onto <code>/home/sandbox</code>. Container code can read or alter that harness's saved OAuth tokens; use <code>--api-key</code> when avoiding subscription storage.</p>
+          </article>
+          <article class="boundary-card">
+            <h3>Codex Inner Sandbox Disabled</h3>
+            <p>Hardened OpenShell <code>v0.1.11</code> Docker containers reject nested <code>bubblewrap</code> namespaces, so <code>breakwater-start</code> adds <code>--sandbox danger-full-access</code> unless you pass a sandbox flag. OpenShell provides the container and network perimeter.</p>
+          </article>
+          <article class="boundary-card">
+            <h3>Filename-Only Credential Preflight</h3>
+            <p>Preflight blocks fixed credential filenames (<code>.env</code>, <code>.env.*</code> except exact templates, <code>.netrc</code>, <code>.npmrc</code>, <code>.pypirc</code>, <code>id_*</code>, <code>*.pem</code>, <code>*.key</code>, <code>*.p12</code>, <code>*.pfx</code>) without reading file contents or scanning Git commits.</p>
+          </article>
+          <article class="boundary-card">
+            <h3>Gateway-Held Keys &amp; Read-Only GitHub</h3>
+            <p>Gateway providers keep API keys and <code>GH_TOKEN</code> out of Docker images and <code>docker.toml</code>. The GitHub policy allows read-only REST/GraphQL and clone/fetch (<code>GET</code>, <code>HEAD</code>, <code>OPTIONS</code>, <code>POST /**/git-upload-pack</code>) with no push rule.</p>
+          </article>
+        </div>
+
+        <div class="verify-split">
+          <div class="verify-card verify-pass">
+            <h3>Verified Locally at <code>af408f8a</code></h3>
+            <ul>
+              <li>39 unit checks in <code>tests/test_coding.py</code> pass against a fake <code>openshell</code> gateway script (4 gated skips default; 37/39 pass when <code>BREAKWATER_ARTIFACTS_DIR</code> points to SHA-256-pinned binaries).</li>
+              <li>Artifact-pinned Codex permission and image-context skill isolation checks both pass.</li>
+              <li><code>bash -n setup</code>, <code>./setup coding-setup</code> output inspection, <code>uv tool run mypy boilerplate</code> (0 issues across 4 files), and <code>scan-secrets.py</code> (0 hits) all pass.</li>
+            </ul>
+          </div>
+          <div class="verify-card verify-pending">
+            <h3>Not Yet Verified Live on OpenShell <code>v0.1.11</code></h3>
+            <ul>
+              <li><code>BREAKWATER_IMAGE_TESTS=1</code> tests (building <code>local/breakwater-base:pinned</code> and testing synthetic subscription startup inside Docker).</li>
+              <li>Host <code>openshell-gateway</code> <code>v0.1.11</code> startup and <code>quay.io/ai-openshell/{sandbox,supervisor}:0.1.11</code> pulls.</li>
+              <li>End-to-end live Codex acceptance on <code>v0.1.11</code> (a prior 2026-10-17 live check predated the <code>v0.1.11</code> pin).</li>
+              <li>Claude Code, Grok, Kilo, and Muse live runtime acceptance (included as documented examples only).</li>
+            </ul>
+          </div>
+        </div>
+
+        <details class="manual-details">
+          <summary>All five harnesses: pinned versions, auth files, baked instruction paths, and endpoints</summary>
+          <div class="details-body">
+            <div class="light-scroll-region" role="region" tabindex="0" aria-label="Pinned harness reference matrix">
+              <table class="data-table">
+                <thead>
+                  <tr>
+                    <th scope="col">Harness (Status)</th>
+                    <th scope="col">Pinned Version (<code>artifacts.json</code>)</th>
+                    <th scope="col">Subscription Support &amp; Files</th>
+                    <th scope="col">Baked Rules &amp; Skills</th>
+                    <th scope="col">API Mode Endpoint &amp; Env Var</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr>
+                    <td><strong>Codex</strong> (reference)</td>
+                    <td><code>0.159.2</code> + <code>codex-code-mode-host</code></td>
+                    <td>Yes: <code>chatgpt.com</code>, <code>auth.openai.com</code> (<code>.codex/auth.json</code>)</td>
+                    <td><code>.codex/AGENTS.md</code>, <code>.agents/skills</code></td>
+                    <td><code>api.openai.com</code> / <code>OPENAI_API_KEY</code></td>
+                  </tr>
+                  <tr>
+                    <td><strong>Claude Code</strong> (example)</td>
+                    <td><code>2.1.283</code></td>
+                    <td>Yes: <code>api.anthropic.com</code>, <code>platform.claude.com</code>, <code>claude.com</code>, <code>claude.ai</code> (<code>.claude/.credentials.json</code>)</td>
+                    <td><code>.claude/CLAUDE.md</code>, <code>settings.json</code>, <code>.claude/skills</code></td>
+                    <td><code>api.anthropic.com</code> / <code>ANTHROPIC_API_KEY</code></td>
+                  </tr>
+                  <tr>
+                    <td><strong>Grok</strong> (example)</td>
+                    <td><code>1.0.44</code> (<code>5b807183dd79</code>)</td>
+                    <td>Yes: <code>cli-chat-proxy.grok.com</code>, <code>auth.x.ai</code>, <code>accounts.x.ai</code> (<code>.grok/auth.json</code>)</td>
+                    <td><code>.grok/AGENTS.md</code>, <code>.grok/skills</code></td>
+                    <td><code>api.x.ai</code> / <code>XAI_API_KEY</code></td>
+                  </tr>
+                  <tr>
+                    <td><strong>Kilo</strong> (example)</td>
+                    <td>Pinned CLI + 37 tree-sitter <code>.wasm</code></td>
+                    <td>No (API mode only; <code>/opt/kilo</code> RO)</td>
+                    <td><code>.config/kilo/AGENTS.md</code>, <code>.kilo/skills</code></td>
+                    <td><code>openrouter.ai</code> / <code>OPENROUTER_API_KEY</code></td>
+                  </tr>
+                  <tr>
+                    <td><strong>Muse</strong> (example)</td>
+                    <td>Pinned Linux amd64 binary</td>
+                    <td>No (API mode only)</td>
+                    <td><code>.config/muse/AGENTS.md</code>, <code>.config/muse/skills</code></td>
+                    <td><code>api.meta.ai</code> / <code>META_API_KEY</code></td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </details>
+      </section>
+
+      <section id="try-it" class="manual-section" aria-labelledby="try-it-heading">
+        <div class="section-header">
+          <span class="section-tag">Zero-Mutation Quickstart</span>
+          <h2 id="try-it-heading">Try Generation and Local Checks Safely</h2>
+        </div>
+        <p class="section-intro">
+          These commands write only into a new folder (<code>./out/coding</code>) or run simulated unit tests without installing system packages, editing systemd units, or contacting external model providers.
+        </p>
+        <pre class="cmd-block">./setup
+./setup coding-setup --dest ./out/coding
+python3 -m unittest discover -s tests -v
+bash -n setup
+mypy boilerplate</pre>
+        <p>
+          When ready to configure the host gateway, stage checksum-pinned binaries under UID/GID 1000, build images, and log in or supply gateway keys, follow <a href="../sandboxed-agents.md">docs/sandboxed-agents.md</a> from step 1.
+        </p>
+      </section>
+
+      <section id="sources" class="manual-section" aria-labelledby="sources-heading">
+        <div class="section-header">
+          <span class="section-tag">Provenance</span>
+          <h2 id="sources-heading">Pinned Source Files and Decisions</h2>
+        </div>
+        <p class="section-intro">
+          Every path, host allowlist, version pin, and test assertion on this page traces directly to <code>youzaina001/breakwater</code> at commit <code>af408f8a26b61397ca06e37b003732948ec22ad6</code> and upstream OpenShell <code>v0.1.11</code> (<code>2b03ec2d</code>).
+        </p>
+        <details class="manual-details" open>
+          <summary>Repository source index (15 relative files)</summary>
+          <div class="details-body">
+            <ul class="source-list">
+              <li><a href="../../README.md">README.md</a>: Project overview, threat model, dev checks</li>
+              <li><a href="../../boilerplate/cli.py">boilerplate/cli.py</a>: CLI subcommands and argument validation</li>
+              <li><a href="../../boilerplate/coding.py">boilerplate/coding.py</a>: Pins, policy builder, preflight, slot lock, launcher</li>
+              <li><a href="../../coding/refresh-home.py">coding/refresh-home.py</a>: Atomic rule and skill refresh on startup</li>
+              <li><a href="../../coding/Base.Dockerfile">coding/Base.Dockerfile</a>: Ubuntu 24.04 + bubblewrap + UID 1000 base</li>
+              <li><a href="../../coding/Harness.Dockerfile">coding/Harness.Dockerfile</a>: Harness image layers and <code>/opt/breakwater</code></li>
+              <li><a href="../../coding/artifacts.json">coding/artifacts.json</a>: Linux amd64 binary and wasm SHA-256 digests</li>
+              <li><a href="../sandboxed-agents.md">docs/sandboxed-agents.md</a>: Step-by-step host setup and launch guide</li>
+              <li><a href="../subscription-auth.md">docs/subscription-auth.md</a>: Subscription login and <code>.lock</code> recovery</li>
+              <li><a href="../add-harness.md">docs/add-harness.md</a>: Checklist for adding a harness CLI</li>
+              <li><a href="../adr/0005-docker-only-openshell-public-scope.md">ADR 0005</a>: Docker-only public scope decision</li>
+              <li><a href="../adr/0006-upgrade-openshell-v0.1.11.md">ADR 0006</a>: OpenShell v0.1.11 pin and Quay registry move</li>
+              <li><a href="../../SECURITY.md">SECURITY.md</a>: Vulnerability reporting and scope</li>
+              <li><a href="../../GLOSSARY.md">GLOSSARY.md</a>: Breakwater product terminology</li>
+              <li><a href="../../tests/test_coding.py">tests/test_coding.py</a>: Simulated launcher, preflight, and policy tests</li>
+            </ul>
+          </div>
+        </details>
+      </section>
+    </main>
+  </div>
+
+  <footer class="doc-footer">
+    <div class="footer-inner">
+      <span>Breakwater Architecture Visual | Pinned to <code>af408f8a</code> + OpenShell <code>v0.1.11</code> (<code>2b03ec2d</code>)</span>
+      <span><a href="../../README.md">Back to README</a> | <a href="../sandboxed-agents.md">Setup Guide</a></span>
+    </div>
+  </footer>
+
+  <script>
+    (function () {
+      "use strict";
+
+      var HARNESSES = {
+        codex: {
+          label: "Codex (reference)",
+          binary: "/usr/local/bin/codex",
+          supportsSub: true,
+          subInf: "chatgpt.com (HTTP + WebSocket)",
+          subAuthHosts: "auth.openai.com",
+          authFile: ".codex/auth.json",
+          apiHost: "api.openai.com",
+          apiKeyVar: "OPENAI_API_KEY",
+          mountsNote: "Codex images pass --sandbox danger-full-access by default because container namespaces block nested bubblewrap.",
+          loginExtra: "Saves .codex/auth.json after device-auth completion."
+        },
+        claude: {
+          label: "Claude Code (example)",
+          binary: "/usr/local/bin/claude",
+          supportsSub: true,
+          subInf: "api.anthropic.com (REST RW)",
+          subAuthHosts: "platform.claude.com, claude.com, claude.ai",
+          authFile: ".claude/.credentials.json",
+          apiHost: "api.anthropic.com",
+          apiKeyVar: "ANTHROPIC_API_KEY",
+          mountsNote: "refresh-home.py updates pluginConfigs.agents-md@builtin.instructionFiles without overwriting other settings.",
+          loginExtra: "Saves .claude/.credentials.json on /home/sandbox."
+        },
+        grok: {
+          label: "Grok (example)",
+          binary: "/usr/local/bin/grok",
+          supportsSub: true,
+          subInf: "cli-chat-proxy.grok.com (REST RW)",
+          subAuthHosts: "auth.x.ai, accounts.x.ai",
+          authFile: ".grok/auth.json",
+          apiHost: "api.x.ai",
+          apiKeyVar: "XAI_API_KEY",
+          mountsNote: "Untrusted repos may require passing -- --trust after the double dash.",
+          loginExtra: "Saves .grok/auth.json using OAuth device flow."
+        },
+        kilo: {
+          label: "Kilo (API only)",
+          binary: "/usr/local/bin/kilo",
+          supportsSub: false,
+          subInf: "None",
+          subAuthHosts: "None",
+          authFile: "None",
+          apiHost: "openrouter.ai",
+          apiKeyVar: "OPENROUTER_API_KEY",
+          mountsNote: "Read-only paths add /opt/kilo with 37 tree-sitter wasm grammars; pass -- --model openrouter/<model-id>.",
+          loginExtra: ""
+        },
+        muse: {
+          label: "Muse (API only)",
+          binary: "/usr/local/bin/muse",
+          supportsSub: false,
+          subInf: "None",
+          subAuthHosts: "None",
+          authFile: "None",
+          apiHost: "api.meta.ai",
+          apiKeyVar: "META_API_KEY",
+          mountsNote: "Untrusted repos may require passing -- --trust-workspace after the double dash.",
+          loginExtra: ""
+        }
+      };
+
+      var STAGES = {
+        "1": {
+          title: "Stage 1: Generate Gateway Profiles and Policies",
+          source: "coding.py:347-394",
+          command: "./setup coding-setup --dest ./out/coding",
+          desc: "Writes docker.toml pinned to OpenShell v0.1.11 (2b03ec2d) and quay.io/ai-openshell/{sandbox,supervisor}:0.1.11, five harness provider profiles plus breakwater-github, per-harness policies, and harness home templates without touching systemd or storing keys.",
+          invariant: "Destination directory must not exist (exist_ok=False), created with mode 0700 and zero secrets."
+        },
+        "2": {
+          title: "Stage 2: Install Pinned OpenShell and Verify Host",
+          source: "coding.py:289-311",
+          command: "./setup coding-install && ./setup coding-host-check",
+          desc: "Downloads install.sh from ai-openshell/openshell@2b03ec2d, verifies its SHA-256 digest (83d3bdc5...), installs v0.1.11 without Snap, then checks openshell == 0.1.11, openshell-gateway == 0.1.11, and docker version via an isolated --config dir.",
+          invariant: "Refuses checksum mismatch before executing install.sh; upgrade guard stays active."
+        },
+        "3": {
+          title: "Stage 3: Validate Staged Artifacts and Build Images",
+          source: "coding.py:37-120",
+          command: "./setup coding-build --harness codex --artifacts /path/to/artifacts --dest ./out/codex-image",
+          desc: "Checks Linux amd64 binaries (codex, codex-code-mode-host, rtk, or kilo wasm) against SHA-256 digests in coding/artifacts.json, refuses symlinks, stages shared instructions and 4 skills, and builds local/breakwater-base:pinned plus local/breakwater-<harness>:pinned.",
+          invariant: "Any artifact checksum mismatch or symlink stops before creating the Docker build context."
+        },
+        "4": {
+          title: "Stage 4: Run Project Preflight and Acquire Slot Lock",
+          source: "coding.py:165-265",
+          command: "./setup coding-project-check --project \"$project\" --worktree \"$project/task\"",
+          desc: "Confirms unique project folder holds its own .bare clone, verifies worktree belongs to that .bare, checks for credential filenames across all siblings and ignored files, enforces OpenShell 0.1.11 localhost Docker gateway, and locks the subscription home (.lock).",
+          invariant: "Refuses host $HOME mounts, credential filenames, OPENSHELL_GATEWAY_ENDPOINT overrides, or active home reservations."
+        },
+        "5": {
+          title: "Stage 5: Apply Policy and Execute Sandboxed CLI",
+          source: "coding.py:46-68,266-286",
+          command: "./setup coding-launch --gateway coding --name project-codex --harness codex --project \"$project\" --worktree \"$project/task\"",
+          desc: "Passes --no-auto-providers, mounts only the project folder (plus harness-homes/codex in subscription mode), writes temporary JSON policy with Landlock hard_requirement and egress rules, runs refresh-home.py in PID 1, and execs Codex with --sandbox danger-full-access.",
+          invariant: "Subscription launches verify a regular auth file exists before launch; login deletes its sandbox only if auth saves."
+        },
+        "6": {
+          title: "Stage 6: Inspect and Release Sandbox Reservation",
+          source: "sandboxed-agents.md:253-263",
+          command: "openshell --gateway coding sandbox list --names && openshell --gateway coding sandbox delete project-codex",
+          desc: "After finishing or discarding a failed login, listing and deleting the named sandbox removes the OpenShell instance while preserving both project worktree commits and the dedicated subscription login directory for the next run.",
+          invariant: "Deleting the owning sandbox clears home reservation cleanly without deleting .lock manually."
+        }
+      };
+
+      var SCENARIOS = {
+        happy: {
+          title: "Scenario 1: Valid Codex Subscription Launch",
+          badge: "PASSES PREFLIGHT",
+          badgeClass: "status-allow",
+          body: "Project .bare and task worktree share the same unique project folder, only .env.example template exists, local gateway reports OpenShell v0.1.11 with compute_driver docker, .codex/auth.json is a regular file, and subscription home lock is available. Sandbox creation starts.",
+          ref: "Tests: test_launch_mounts_only_project_and_starts_harness_in_task_worktree, test_docker_codex_defaults_to_a_private_subscription_home_and_github_only"
+        },
+        env: {
+          title: "Scenario 2: Refused Due to .env.production in Sibling Worktree",
+          badge: "STOP: CREDENTIAL FILENAME",
+          badgeClass: "status-deny",
+          body: "Even though task/ is clean and .env.production is gitignored inside other-task/, Breakwater mounts the whole project folder and walks all files and symlinks. Launch aborts before contacting openshell and names other-task/.env.production.",
+          ref: "Tests: test_ignored_credential_filename_in_sibling_blocks_project, test_blocked_project_is_refused_before_openshell_is_contacted"
+        },
+        lock: {
+          title: "Scenario 3: Refused Due to Active Reservation or Unreachable Gateway",
+          badge: "STOP: HOME RESERVED",
+          badgeClass: "status-deny",
+          body: "A failed login leaves its sandbox running on the gateway, or the prior gateway is unreachable when listing sandboxes. Breakwater refuses a concurrent subscription launch using that home, while --api-key launches and other harnesses still run.",
+          ref: "Tests: test_failed_login_reserves_its_home_until_removal_but_api_and_other_harnesses_can_run, test_unreachable_previous_gateway_refuses_home_reuse"
+        },
+        drift: {
+          title: "Scenario 4: Refused Due to Version Mismatch or Non-Docker Driver",
+          badge: "STOP: GATEWAY MISMATCH",
+          badgeClass: "status-deny",
+          body: "If host openshell CLI reports a version other than 0.1.11, or gateway info reports a compute driver other than [\"docker\"], or a non-loopback endpoint is detected, Breakwater refuses before calling openshell sandbox create.",
+          ref: "Test: test_launch_refuses_non_docker_gateway_driver (plus coding.py:250-259 exact version and localhost checks)"
+        }
+      };
+
+      var activeMode = "subscription";
+      var activeHarness = "codex";
+
+      function setPressed(buttons, keyAttr, activeVal) {
+        buttons.forEach(function (btn) {
+          btn.setAttribute("aria-pressed", btn.getAttribute(keyAttr) === activeVal ? "true" : "false");
+        });
+      }
+
+      function renderMode() {
+        var h = HARNESSES[activeHarness];
+        var titleEl = document.getElementById("mode-title");
+        var badgeEl = document.getElementById("mode-badge");
+        var summaryEl = document.getElementById("mode-summary");
+        var cmdEl = document.getElementById("mode-command");
+        var mountsEl = document.getElementById("mode-mounts");
+        var provEl = document.getElementById("mode-providers");
+        var egressEl = document.getElementById("mode-egress");
+        var startupEl = document.getElementById("mode-startup");
+        var statusEl = document.getElementById("mode-status");
+
+        setPressed(document.querySelectorAll("button[data-mode]"), "data-mode", activeMode);
+        setPressed(document.querySelectorAll("button[data-harness]"), "data-harness", activeHarness);
+
+        var roExtra = activeHarness === "kilo" ? " Plus RO /opt/kilo." : "";
+
+        if (activeMode === "login") {
+          if (!h.supportsSub) {
+            titleEl.textContent = h.label + ": Subscription Login Unsupported";
+            badgeEl.textContent = "REFUSED BY LAUNCHER";
+            badgeEl.className = "status-pill status-deny";
+            summaryEl.textContent = "Kilo and Muse only support gateway API keys. Passing --harness " + activeHarness + " to coding-login fails immediately in coding.py:228-229.";
+            cmdEl.textContent = "./setup coding-login --gateway coding --name login-" + activeHarness + " --harness " + activeHarness + "\n# Output: STOP: subscription login requires Claude, Codex, or Grok";
+            mountsEl.textContent = "None (rejected before checking mounts or creating a sandbox).";
+            provEl.textContent = "None; use coding-launch with provider breakwater-" + activeHarness + " instead.";
+            egressEl.textContent = "No sandbox created.";
+            startupEl.textContent = "Validation stops at coding.py line 229 before contacting openshell.";
+            statusEl.textContent = "Selected " + h.label + " in Subscription Login mode: launcher refuses this combination.";
+            return;
+          }
+
+          titleEl.textContent = h.label + ": Subscription Login Sandbox";
+          badgeEl.textContent = "ALLOWED: Login Sandbox (Deleted on Save)";
+          badgeEl.className = "status-pill status-allow";
+          summaryEl.textContent = "Opens an attached --tty sandbox without any project folder or gateway providers so you can sign in interactively on your host browser.";
+          cmdEl.textContent = "./setup coding-login --gateway coding --name login-" + activeHarness + " --harness " + activeHarness;
+          mountsEl.textContent = "Read-write ~/.local/state/breakwater/harness-homes/" + activeHarness + " onto /home/sandbox. Zero project directories mounted." + roExtra;
+          provEl.textContent = "No providers attached (--no-auto-providers). BREAKWATER_SUBSCRIPTION=1 unsets " + h.apiKeyVar + ".";
+          egressEl.textContent = h.binary + " -> " + h.subAuthHosts + " + " + h.subInf + " (port 443). GitHub policy omitted.";
+          startupEl.textContent = "Acquires exclusive .lock. " + h.loginExtra + " Automatically runs openshell sandbox delete only if session file saved.";
+          statusEl.textContent = "Selected " + h.label + " in Subscription Login mode: attached login sandbox without project mounts.";
+          return;
+        }
+
+        if (activeMode === "subscription" && h.supportsSub) {
+          titleEl.textContent = h.label + ": Subscription Project Launch";
+          badgeEl.textContent = "ALLOWED: Subscription Project Launch";
+          badgeEl.className = "status-pill status-allow";
+          summaryEl.textContent = "Default mode for " + h.label + ": mounts the unique project folder and private Breakwater home, attaches only breakwater-github, and routes inference through the harness subscription.";
+          cmdEl.textContent = "./setup coding-launch --gateway coding --name project-" + activeHarness + " --harness " + activeHarness + " \\\n  --project \"$project\" --worktree \"$project/task\"";
+          mountsEl.textContent = "RW unique project folder (.bare + task worktrees) + RW ~/.local/state/breakwater/harness-homes/" + activeHarness + " onto /home/sandbox." + roExtra;
+          provEl.textContent = "Attaches breakwater-github (GH_TOKEN). Sets BREAKWATER_SUBSCRIPTION=1 and unsets " + h.apiKeyVar + " in breakwater-start.";
+          egressEl.textContent = h.binary + " -> " + h.subInf + " + " + h.subAuthHosts + "; git/gh -> api.github.com (RO) + github.com fetch.";
+          startupEl.textContent = "Acquires .lock flock, verifies " + h.authFile + " exists (non-symlink), runs refresh-home.py. " + h.mountsNote;
+          statusEl.textContent = "Selected " + h.label + " in Subscription (default) mode: mounts project and private subscription home.";
+          return;
+        }
+
+        var autoApi = activeMode === "subscription" && !h.supportsSub;
+        titleEl.textContent = h.label + (autoApi ? ": Automatic API-Key Mode" : ": Explicit API-Key Project Launch");
+        badgeEl.textContent = autoApi ? "AUTO API-KEY MODE (NO SUBSCRIPTION)" : "ALLOWED: Gateway API Launch";
+        badgeEl.className = autoApi ? "status-pill status-warn" : "status-pill status-allow";
+        summaryEl.textContent = autoApi
+          ? h.label + " is not in SUBSCRIPTIONS, so coding-launch automatically selects API-key mode even without --api-key (coding.py:227)."
+          : "Skips ~/.local/state/breakwater entirely and attaches both breakwater-" + activeHarness + " and breakwater-github gateway providers.";
+        cmdEl.textContent = "./setup coding-launch" + (h.supportsSub ? " --api-key" : "") + " --gateway coding --name project-" + activeHarness + " --harness " + activeHarness + " \\\n  --project \"$project\" --worktree \"$project/task\"";
+        mountsEl.textContent = "RW unique project folder (.bare + task worktrees) only. No ~/.local/state/breakwater home mounted." + roExtra;
+        provEl.textContent = "Attaches breakwater-" + activeHarness + " (" + h.apiKeyVar + ") + breakwater-github (GH_TOKEN); gateway injects headers on approved endpoints.";
+        egressEl.textContent = h.binary + " -> " + h.apiHost + ":443 (REST RW); git/gh -> api.github.com (RO) + github.com fetch.";
+        startupEl.textContent = "Stateless home inside container (no .lock reservation; safe to run alongside subscription sandboxes). " + h.mountsNote;
+        statusEl.textContent = "Selected " + h.label + " in API-key launch mode: gateway holds " + h.apiKeyVar + ", no subscription home mounted.";
+      }
+
+      function renderStage(stageId) {
+        var data = STAGES[stageId];
+        if (!data) return;
+        setPressed(document.querySelectorAll("button[data-stage]"), "data-stage", stageId);
+        document.getElementById("stage-title").textContent = data.title;
+        document.getElementById("stage-source").textContent = data.source;
+        document.getElementById("stage-command").textContent = data.command;
+        document.getElementById("stage-desc").textContent = data.desc;
+        var inv = document.getElementById("stage-invariant");
+        inv.textContent = "";
+        var strong = document.createElement("strong");
+        strong.textContent = "Enforced invariant: ";
+        inv.appendChild(strong);
+        inv.appendChild(document.createTextNode(data.invariant));
+        document.getElementById("stage-status").textContent = "Showing " + data.title + ".";
+      }
+
+      function renderScenario(scenarioId) {
+        var data = SCENARIOS[scenarioId];
+        if (!data) return;
+        setPressed(document.querySelectorAll("button[data-scenario]"), "data-scenario", scenarioId);
+        document.getElementById("scenario-title").textContent = data.title;
+        var badge = document.getElementById("scenario-badge");
+        badge.textContent = data.badge;
+        badge.className = "status-pill " + data.badgeClass;
+        document.getElementById("scenario-body").textContent = data.body;
+        document.getElementById("scenario-ref").textContent = data.ref;
+      }
+
+      function init() {
+        document.querySelectorAll("button[data-mode]").forEach(function (btn) {
+          btn.addEventListener("click", function () {
+            activeMode = btn.getAttribute("data-mode");
+            renderMode();
+          });
+        });
+
+        document.querySelectorAll("button[data-harness]").forEach(function (btn) {
+          btn.addEventListener("click", function () {
+            activeHarness = btn.getAttribute("data-harness");
+            renderMode();
+          });
+        });
+
+        document.getElementById("reset-modes-btn").addEventListener("click", function () {
+          activeMode = "subscription";
+          activeHarness = "codex";
+          renderMode();
+        });
+
+        document.querySelectorAll("button[data-stage]").forEach(function (btn) {
+          btn.addEventListener("click", function () {
+            renderStage(btn.getAttribute("data-stage"));
+          });
+        });
+
+        document.getElementById("reset-stage-btn").addEventListener("click", function () {
+          renderStage("1");
+        });
+
+        document.querySelectorAll("button[data-scenario]").forEach(function (btn) {
+          btn.addEventListener("click", function () {
+            renderScenario(btn.getAttribute("data-scenario"));
+          });
+        });
+
+        document.getElementById("reset-scenario-btn").addEventListener("click", function () {
+          renderScenario("happy");
+        });
+      }
+
+      if (document.readyState === "loading") {
+        document.addEventListener("DOMContentLoaded", init);
+      } else {
+        init();
+      }
+    })();
+  </script>
+</body>
+</html>
