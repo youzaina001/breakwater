@@ -1,7 +1,7 @@
 # Set up a coding agent
 
 Breakwater runs Claude Code, Codex, Grok, Muse or Kilo inside Docker OpenShell
-(`v0.1.3`) sandboxes.
+(`v0.1.11`) sandboxes.
 
 Run host commands from the Breakwater checkout root in a **Bash terminal**.
 These steps target Ubuntu x86-64 with Python 3.11+, Git, UID/GID 1000, and working Docker.
@@ -9,11 +9,11 @@ Other hosts need equivalent service configuration. Stop at a failed step.
 
 ## Current status
 
-**Codex on Docker is the reference harness; full launcher-level live acceptance remains incomplete.**
-The 2026-10-17 live check reused the saved login and reached inference, while shell execution failed with
+**Codex on Docker is the reference harness; full launcher-level live acceptance on `v0.1.11` remains incomplete.**
+An earlier 2026-10-17 live check (prior to the `v0.1.11` upgrade) reused the saved login and reached inference, while shell execution failed with
 `bwrap: No permissions to create new namespace`. A follow-up check exposed a lost startup override when `codex exec` received its own `-c` option. Startup
 now supplies `--sandbox danger-full-access` unless user arguments select a mode; a regression against the pinned CLI verifies
-the resolved permissions without external inference, and model-free shell execution passes under hardened Docker.
+the resolved permissions without external inference, and model-free shell execution passed on the earlier Docker pin. Live gateway and end-to-end launcher acceptance on `v0.1.11` has not been run yet.
 
 Configuration generation and unit tests pass against a fake gateway script. Claude Code, Grok, Kilo, and Muse are included as documented examples and have not been verified live.
 
@@ -44,7 +44,7 @@ profiles, policies and harness home templates without installing services or
 storing secrets.
 
 Installation changes host packages and services. It verifies the vendor installer
-and pins OpenShell to **v0.1.3**. The installer's upgrade guard stays active.
+and pins OpenShell to **v0.1.11**. The installer's upgrade guard stays active.
 Native packages or Homebrew are used; Snap cannot pin this release.
 
 ## 2. Configure the gateway
@@ -92,7 +92,7 @@ openshell --gateway coding status
 openshell --gateway coding gateway info --output json
 ```
 
-Expect a connected, authenticated gateway at version `0.1.3`, with
+Expect a connected, authenticated gateway at version `0.1.11`, with
 `compute_drivers` naming `docker`. If `coding` is already registered, inspect
 its endpoint instead of adding it again. A gateway name does not select a driver.
 If the service fails, inspect `journalctl --user -u openshell-gateway -n 50 --no-pager`

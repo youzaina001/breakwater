@@ -12,11 +12,11 @@ import urllib.request
 from urllib.parse import urlsplit
 
 LIMITS = "Model, spend, and rate limits are outside this boilerplate."
-PIN = "e1f3c82caa3ed3b65de22889ae7ef32a774878ef"
-VERSION = "0.1.3"
+PIN = "2b03ec2d43c574ebe8df85426ddb7ceb98fc50c2"
+VERSION = "0.1.11"
 TEMPLATES = {".env.example", ".env.sample", ".env.template"}
 BLOCKED = {".env", ".netrc", ".npmrc", ".pypirc", "id_rsa", "id_dsa", "id_ecdsa", "id_ed25519"}
-INSTALLER_SHA256 = "b8daa915e766564f0473b76ed4e012fff9723c1ac98007b3f85ba20f59442d28"
+INSTALLER_SHA256 = "83d3bdc5ef140ccfa4cdbca02a0777b8754ebf560d44645b626022db975f97d8"
 HARNESSES = ("claude", "codex", "grok", "muse", "kilo")
 SUBSCRIPTIONS = ("claude", "codex", "grok")
 LOGIN_COMMANDS = {"codex": ["login", "--device-auth"], "grok": ["login", "--oauth", "--device-auth"],
@@ -360,9 +360,9 @@ default_image = "nvcr.io/nvidia/base/ubuntu:24.04"
 allow_driver_config = true
 enable_bind_mounts = true
 image_pull_policy = "if_not_present"
-sandbox_runtime_image = "ghcr.io/nvidia/openshell/sandbox:{VERSION}"
-supervisor_image = "ghcr.io/nvidia/openshell/supervisor:{VERSION}"
-# v0.1.3 cannot label/admit raw host binds; explicit coding isolation trade.
+sandbox_runtime_image = "quay.io/ai-openshell/sandbox:{VERSION}"
+supervisor_image = "quay.io/ai-openshell/supervisor:{VERSION}"
+# v{VERSION} cannot label/admit raw host binds; explicit coding isolation trade.
 [openshell.drivers.docker.resource_admission]
 enabled = false
 '''

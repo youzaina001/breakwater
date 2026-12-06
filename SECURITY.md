@@ -11,6 +11,6 @@ Do not post real credentials, private keys, or sensitive data in public Issues o
 
 ## Scope and maintenance
 
-Breakwater generates host gateway configuration, policies, and launcher invocations for upstream **OpenShell v0.1.3** (`ai-openshell/openshell`). Runtime container/network/policy enforcement bugs belong in upstream OpenShell unless caused by Breakwater's generated configuration, mounts, or preflight checks.
+Breakwater generates host gateway configuration, policies, and launcher invocations for upstream **OpenShell v0.1.11** (`ai-openshell/openshell`). Runtime container/network/policy enforcement bugs belong in upstream OpenShell unless caused by Breakwater's generated configuration, mounts, or preflight checks.
 
 Breakwater is maintained on a best-effort basis.
