@@ -1,0 +1,32 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  checks:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Unit tests (image UID 1000)
+        run: |
+          # UID 1000 cannot traverse the runner's private checkout path.
+          test_dir="$(mktemp -d)"
+          git archive HEAD | tar -x -C "$test_dir"
+          sudo chown -R 1000:1000 "$test_dir"
+          sudo -u '#1000' -g '#1000' bash -ec \
+            'cd "$1"; exec "$2" -m unittest discover -s tests -v' \
+            _ "$test_dir" "$(command -v python3)"
+      - name: Shell syntax
+        run: bash -n setup
+      - name: Typecheck
+        run: |
+          python3 -m pip install --quiet uv
+          uv tool run mypy boilerplate

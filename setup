@@ -1,0 +1,14 @@
+#!/usr/bin/env bash
+# Print CLI help by default; setup and launch require explicit subcommands.
+set -euo pipefail
+umask 077
+here=$(cd "$(dirname "$0")" && pwd)
+export PYTHONPATH="$here${PYTHONPATH:+:$PYTHONPATH}"
+if ! command -v python3 >/dev/null; then
+  printf 'STOP: Python 3.11+ is required; see docs/sandboxed-agents.md.\n' >&2
+  exit 1
+fi
+if [ "$#" -ne 0 ]; then
+  exec python3 -m boilerplate "$@"
+fi
+exec python3 -m boilerplate --help
