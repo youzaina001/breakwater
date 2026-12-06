@@ -33,3 +33,5 @@ wait until OpenShell adds MicroVM virtiofs project sharing.
   and [ADR 0004](0004-project-folder-harness-images-and-rules.md).
 - Re-introducing MicroVM later can be evaluated once a newer upstream OpenShell release
   supports host project sharing without changing the unique project folder layout.
+- The OpenShell pin was subsequently upgraded from `v0.1.3` to `v0.1.11` in
+  [ADR 0006](0006-upgrade-openshell-v0.1.11.md).

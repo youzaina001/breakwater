@@ -30,9 +30,18 @@ class CodingSetup(unittest.TestCase):
             self.assertTrue(docker["drivers"]["docker"]["allow_driver_config"])
             self.assertFalse(docker["drivers"]["docker"]["resource_admission"]["enabled"])
             self.assertNotIn("credentials", docker)
+            self.assertEqual(docker["drivers"]["docker"]["default_image"], "nvcr.io/nvidia/base/ubuntu:24.04")
+            self.assertEqual(
+                docker["drivers"]["docker"]["sandbox_runtime_image"],
+                "quay.io/ai-openshell/sandbox:0.1.11",
+            )
+            self.assertEqual(
+                docker["drivers"]["docker"]["supervisor_image"],
+                "quay.io/ai-openshell/supervisor:0.1.11",
+            )
             self.assertFalse((dest / "vm.toml").exists())
             self.assertFalse((dest / "domain.xml").exists())
-            self.assertIn("v0.1.3", result.stdout)
+            self.assertIn("v0.1.11", result.stdout)
 
     def test_setup_supplies_five_inference_profiles_and_read_only_github(self):
         with tempfile.TemporaryDirectory() as temporary:
@@ -322,8 +331,8 @@ class CodingProject(unittest.TestCase):
             if command[0] == "git":
                 return output(command, **kwargs)
             if command == ["openshell", "--version"]:
-                return "openshell 0.1.3\n"
-            return json.dumps({"version": "0.1.3", "server": "https://127.0.0.1:17670",
+                return "openshell 0.1.11\n"
+            return json.dumps({"version": "0.1.11", "server": "https://127.0.0.1:17670",
                                "compute_drivers": [{"name": "docker"}]})
 
         def execute(command, **kwargs):
@@ -358,8 +367,8 @@ class CodingProject(unittest.TestCase):
             if command[0] == "git":
                 return output(command, **kwargs)
             if command == ["openshell", "--version"]:
-                return "openshell 0.1.3\n"
-            return json.dumps({"version": "0.1.3", "server": "https://127.0.0.1:17670",
+                return "openshell 0.1.11\n"
+            return json.dumps({"version": "0.1.11", "server": "https://127.0.0.1:17670",
                                "compute_drivers": [{"name": "docker"}]})
 
         def execute(command, **kwargs):
@@ -432,8 +441,8 @@ class CodingProject(unittest.TestCase):
             if command[0] == "git":
                 return output(command, **kwargs)
             if command == ["openshell", "--version"]:
-                return "openshell 0.1.3\n"
-            return json.dumps({"version": "0.1.3", "server": "https://127.0.0.1:17670",
+                return "openshell 0.1.11\n"
+            return json.dumps({"version": "0.1.11", "server": "https://127.0.0.1:17670",
                                "compute_drivers": [{"name": "vm"}]})
 
         def execute(command, **kwargs):
@@ -459,8 +468,8 @@ class CodingProject(unittest.TestCase):
             if command[0] == "git":
                 return output(command, **kwargs)
             if command == ["openshell", "--version"]:
-                return "openshell 0.1.3\n"
-            return json.dumps({"version": "0.1.3", "server": "https://127.0.0.1:17670",
+                return "openshell 0.1.11\n"
+            return json.dumps({"version": "0.1.11", "server": "https://127.0.0.1:17670",
                                "compute_drivers": [{"name": "docker"}]})
 
         def execute(command, **kwargs):
@@ -508,9 +517,9 @@ with (root / "calls.jsonl").open("a") as stream:
         call["policy"] = json.loads(Path(args[args.index("--policy") + 1]).read_text())
     stream.write(json.dumps(call) + "\\n")
 if args == ["--version"]:
-    print("openshell 0.1.3")
+    print("openshell 0.1.11")
 elif "info" in args:
-    print(json.dumps({"version": "0.1.3", "server": endpoint,
+    print(json.dumps({"version": "0.1.11", "server": endpoint,
                       "compute_drivers": [{"name": os.environ.get("BREAKWATER_TEST_DRIVER", "docker") }]}))
 elif "list" in args:
     if os.environ.get("BREAKWATER_TEST_LIST_EXIT"):
