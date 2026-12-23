@@ -354,7 +354,7 @@ class CodingProject(unittest.TestCase):
             self.assertIn("--no-auto-providers", command)
             self.assertNotIn("--upload", command)
 
-    def launch(self, project, on_version=lambda: None):
+    def launch(self, project, on_openshell=lambda: None):
         """Launch with a simulated OpenShell; return the mounts, the writable paths, and the workdir."""
         output = subprocess.check_output
         real_run = subprocess.run
@@ -363,8 +363,8 @@ class CodingProject(unittest.TestCase):
         def external(command, **kwargs):
             if command[0] == "git":
                 return output(command, **kwargs)
+            on_openshell()
             if command == ["openshell", "--version"]:
-                on_version()
                 return "openshell 0.1.11\n"
             return json.dumps({"version": "0.1.11", "server": "https://127.0.0.1:17670",
                                "compute_drivers": [{"name": "docker"}]})
@@ -372,6 +372,7 @@ class CodingProject(unittest.TestCase):
         def execute(command, **kwargs):
             if command[0] == "git":
                 return real_run(command, **kwargs)
+            on_openshell()
             policy = json.loads(Path(command[command.index("--policy") + 1]).read_text())
             writable.extend(policy["filesystem_policy"]["read_write"])
             return subprocess.CompletedProcess(command, 0)
@@ -406,7 +407,7 @@ class CodingProject(unittest.TestCase):
             self.record(recorded)
             with self.subTest(recorded=recorded), contextlib.redirect_stderr(io.StringIO()) as error:
                 with self.assertRaises(SystemExit) as stopped:
-                    self.launch(self.project, on_version=lambda: self.fail("OpenShell was contacted"))
+                    self.launch(self.project, on_openshell=lambda: self.fail("OpenShell was contacted"))
                 self.assertEqual(stopped.exception.code, 1)
                 self.assertIn("checked project", error.getvalue())
                 self.assertIn(str(recorded), error.getvalue())
@@ -441,7 +442,7 @@ class CodingProject(unittest.TestCase):
 
     def test_policy_and_mount_use_the_same_checked_project_path(self):
         other = Path(self.temporary.name) / "other"
-        mounts, writable, _ = self.launch(self.project, on_version=lambda: self.record(other))
+        mounts, writable, _ = self.launch(self.project, on_openshell=lambda: self.record(other))
         self.assertEqual(mounts[0]["target"], str(self.project))
         self.assertEqual(writable, ["/tmp", "/dev/null", "/home/sandbox", "/workspace", str(self.project)])
 
@@ -553,9 +554,9 @@ class CodingProject(unittest.TestCase):
 class CodingSubscriptions(unittest.TestCase):
     def setUp(self):
         CodingProject.setUp(self)
-        self.home = Path(self.temporary.name) / "host-home"
+        self.home = Path(self.temporary.name).resolve() / "host-home"
         self.home.mkdir()
-        self.runtime = Path(self.temporary.name) / "runtime"
+        self.runtime = Path(self.temporary.name).resolve() / "runtime"
         self.runtime.mkdir()
         self.log = self.runtime / "calls.jsonl"
         self.state = self.runtime / "sandboxes.json"
@@ -686,7 +687,7 @@ else:
 
     def test_project_bind_refuses_subscription_storage_for_every_authentication_mode(self):
         for location in (".", "harness-homes/grok/.grok"):
-            self.home = Path(self.temporary.name) / ("host-home-state" if location == "." else "host-home-nested")
+            self.home = Path(self.temporary.name).resolve() / ("host-home-state" if location == "." else "host-home-nested")
             self.home.mkdir()
             self.env["HOME"] = str(self.home)
             project = self.home / ".local/state/breakwater" / location
@@ -851,7 +852,7 @@ else:
     def test_subscription_home_symlink_is_refused_without_mounting_another_host_directory(self):
         home = self.home / ".local/state/breakwater/harness-homes/codex"
         home.parent.mkdir(parents=True)
-        other = Path(self.temporary.name) / "other-directory"
+        other = Path(self.temporary.name).resolve() / "other-directory"
         other.mkdir()
         home.symlink_to(other, target_is_directory=True)
         result = self.cli("coding-login")

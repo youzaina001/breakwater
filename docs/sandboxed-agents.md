@@ -246,7 +246,7 @@ then be any link to it. If the recorded path itself goes through a link, for
 example after you moved the project and left a link behind, pass exactly that
 path: the launcher refuses every other one and names the recorded path. To record
 the real path again, run
-`git -C <project>/.bare worktree repair <project>/<worktree>`.
+`git --git-dir "$project/.bare" worktree repair "$project/task"`.
 
 Agents on the same project are **trusted peers**: they can change sibling worktrees and
 shared Git metadata. A subscription launch also mounts that harness's dedicated
