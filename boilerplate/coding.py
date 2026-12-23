@@ -234,11 +234,12 @@ def launch(harness: str, name: str, gateway: str,
     recorded = None
     if not login:
         assert project is not None and worktree is not None
-        relative = project_check(project, worktree)
         resolved = project.resolve(strict=True)
-        recorded = recorded_project(worktree)
+        relative = project_check(resolved, worktree)
+        recorded = recorded_project(resolved / relative)
         if recorded.resolve() != resolved or recorded not in (resolved, Path(os.path.abspath(project))):
-            raise ValueError("recorded project path must be --project or the checked project it resolves to")
+            raise ValueError(f"recorded project path {recorded} must be --project "
+                             "or the checked project it resolves to")
         # Git worktrees can store absolute links to the bare clone; retain those paths in the sandbox.
         mounted["docker"]["mounts"].append({"type": "bind", "source": str(resolved),
                                            "target": str(recorded), "read_only": False})

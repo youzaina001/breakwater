@@ -4,6 +4,7 @@ import contextlib
 import io
 import json
 import os
+import shutil
 import subprocess
 import tempfile
 import time
@@ -264,7 +265,7 @@ class CodingProject(unittest.TestCase):
     def setUp(self):
         self.temporary = tempfile.TemporaryDirectory()
         self.addCleanup(self.temporary.cleanup)
-        self.project = Path(self.temporary.name) / "project"
+        self.project = Path(self.temporary.name).resolve() / "project"
         self.project.mkdir()
         self.worktree = self.project / "task"
         subprocess.run(["git", "init", "--bare", str(self.project / ".bare")],
@@ -405,9 +406,38 @@ class CodingProject(unittest.TestCase):
             self.record(recorded)
             with self.subTest(recorded=recorded), contextlib.redirect_stderr(io.StringIO()) as error:
                 with self.assertRaises(SystemExit) as stopped:
-                    self.launch(self.project)
+                    self.launch(self.project, on_version=lambda: self.fail("OpenShell was contacted"))
                 self.assertEqual(stopped.exception.code, 1)
                 self.assertIn("checked project", error.getvalue())
+                self.assertIn(str(recorded), error.getvalue())
+
+    def test_any_link_is_accepted_when_git_recorded_the_resolved_project(self):
+        link = Path(self.temporary.name) / "link-project"
+        link.symlink_to(self.project, target_is_directory=True)
+        mounts, writable, workdir = self.launch(link)
+        self.assertEqual(mounts, [{"type": "bind", "source": str(self.project),
+                                   "target": str(self.project), "read_only": False}])
+        self.assertEqual(writable[-1], str(self.project))
+        self.assertEqual(workdir, str(self.worktree))
+
+    def test_launch_mounts_the_project_that_was_checked(self):
+        other = self.project.with_name("other")
+        shutil.copytree(self.project, other, symlinks=True)
+        (other / "task/.git").write_text(f"gitdir: {other / '.bare' / 'worktrees' / 'task'}\n")
+        link = self.project.with_name("link-project")
+        link.symlink_to(self.project, target_is_directory=True)
+        walk = os.walk
+
+        def change_link(*args, **kwargs):
+            link.unlink()
+            link.symlink_to(other, target_is_directory=True)
+            return walk(*args, **kwargs)
+
+        with patch("boilerplate.coding.os.walk", side_effect=change_link):
+            mounts, writable, _ = self.launch(link)
+        self.assertEqual(mounts, [{"type": "bind", "source": str(self.project),
+                                   "target": str(self.project), "read_only": False}])
+        self.assertEqual(writable[-1], str(self.project))
 
     def test_policy_and_mount_use_the_same_checked_project_path(self):
         other = Path(self.temporary.name) / "other"
