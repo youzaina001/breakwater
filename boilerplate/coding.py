@@ -231,15 +231,18 @@ def launch(harness: str, name: str, gateway: str,
         raise ValueError("Docker requires --project and --worktree")
     mounted: dict = {"docker": {"mounts": []}}
     destination = "/workspace"
+    recorded = None
     if not login:
         assert project is not None and worktree is not None
-        relative = project_check(project, worktree)
-        recorded = recorded_project(worktree)
-        if recorded.resolve() != project.resolve():
-            raise ValueError("recorded project path is not the checked project")
-        mounted["docker"]["mounts"].append({"type": "bind", "source": str(recorded),
+        resolved = project.resolve(strict=True)
+        relative = project_check(resolved, worktree)
+        recorded = recorded_project(resolved / relative)
+        if recorded.resolve() != resolved or recorded not in (resolved, Path(os.path.abspath(project))):
+            raise ValueError(f"recorded project path {recorded} must be --project "
+                             "or the checked project it resolves to")
+        # Git worktrees can store absolute links to the bare clone; retain those paths in the sandbox.
+        mounted["docker"]["mounts"].append({"type": "bind", "source": str(resolved),
                                            "target": str(recorded), "read_only": False})
-        # Git worktrees can store absolute links to the bare clone; retain those paths.
         destination = str(recorded / relative)
     if subscription:
         home = Path.home() / ".local/state/breakwater/harness-homes" / harness
@@ -271,8 +274,8 @@ def launch(harness: str, name: str, gateway: str,
                                  f"--name login-{harness} before a subscription project launch")
         path = Path(temporary) / "policy.yaml"
         rules = policy(harness, subscription=subscription, login=login)
-        if worktree is not None:
-            rules["filesystem_policy"]["read_write"].append(str(recorded_project(worktree)))
+        if recorded is not None:
+            rules["filesystem_policy"]["read_write"].append(str(recorded))
         path.write_text(json.dumps(rules, indent=2))
         command += ["--policy", str(path), "--", "/usr/local/bin/breakwater-start", destination]
         # Keep the home locked if the launcher dies while OpenShell is still creating it.
