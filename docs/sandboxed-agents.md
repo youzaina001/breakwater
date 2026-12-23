@@ -240,7 +240,9 @@ refuses `.env`/`.env.*`, `.netrc`, `.npmrc`, `.pypirc`, `id_rsa`, `id_dsa`,
 placeholders. Credentials under other names or in Git history remain the owner's
 responsibility, including while the project is mounted.
 
-The whole project folder is mounted read-write at its original path. Agents on
+The whole project folder is mounted read-write at its original path. If you
+created the worktree through a linked path, pass that same path as `--project`;
+the launcher refuses any other link to the project. Agents on
 the same project are **trusted peers**: they can change sibling worktrees and
 shared Git metadata. A subscription launch also mounts that harness's dedicated
 Breakwater home. Other projects, existing host harness homes, zshrc, `~/.agents`

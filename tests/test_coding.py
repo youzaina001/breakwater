@@ -353,20 +353,17 @@ class CodingProject(unittest.TestCase):
             self.assertIn("--no-auto-providers", command)
             self.assertNotIn("--upload", command)
 
-    def test_docker_bind_uses_recorded_project_path_when_resolve_differs(self):
-        link = Path(self.temporary.name) / "link-project"
-        link.symlink_to(self.project, target_is_directory=True)
-        self.assertNotEqual(link.resolve(), link)
-        admin = self.project / ".bare" / "worktrees" / "task"
-        (self.worktree / ".git").write_text(f"gitdir: {link / '.bare' / 'worktrees' / 'task'}\n")
-        (admin / "gitdir").write_text(f"{link / 'task' / '.git'}\n")
+    def launch(self, project, on_version=lambda: None):
+        """Launch with a simulated OpenShell; return the mounts, the writable paths, and the workdir."""
         output = subprocess.check_output
         real_run = subprocess.run
+        writable = []
 
         def external(command, **kwargs):
             if command[0] == "git":
                 return output(command, **kwargs)
             if command == ["openshell", "--version"]:
+                on_version()
                 return "openshell 0.1.11\n"
             return json.dumps({"version": "0.1.11", "server": "https://127.0.0.1:17670",
                                "compute_drivers": [{"name": "docker"}]})
@@ -374,19 +371,51 @@ class CodingProject(unittest.TestCase):
         def execute(command, **kwargs):
             if command[0] == "git":
                 return real_run(command, **kwargs)
+            policy = json.loads(Path(command[command.index("--policy") + 1]).read_text())
+            writable.extend(policy["filesystem_policy"]["read_write"])
             return subprocess.CompletedProcess(command, 0)
 
         with patch("subprocess.check_output", side_effect=external), \
                 patch("subprocess.run", side_effect=execute) as run:
-            main(["coding-launch", "--project", str(link), "--worktree", str(link / "task"),
-                  "--harness", "codex", "--name", "linked-codex", "--gateway", "coding", "--api-key"])
+            main(["coding-launch", "--project", str(project), "--worktree", str(project / "task"),
+                  "--harness", "codex", "--name", "task-codex", "--gateway", "coding", "--api-key"])
             command = run.call_args.args[0]
-            mounts = json.loads(command[command.index("--driver-config-json") + 1])
-            self.assertEqual(mounts, {"docker": {"mounts": [
-                {"type": "bind", "source": str(link), "target": str(link), "read_only": False}]}})
-            self.assertEqual(command[command.index("--") + 1:],
-                             ["/usr/local/bin/breakwater-start", str(link / "task")])
+        mounts = json.loads(command[command.index("--driver-config-json") + 1])["docker"]["mounts"]
+        return mounts, writable, command[-1]
 
+    def record(self, project):
+        """Make Git record the task worktree under another path of the same project."""
+        (self.worktree / ".git").write_text(f"gitdir: {project / '.bare' / 'worktrees' / 'task'}\n")
+        (self.project / ".bare/worktrees/task/gitdir").write_text(f"{project / 'task' / '.git'}\n")
+
+    def test_linked_project_path_mounts_the_resolved_project(self):
+        link = Path(self.temporary.name) / "link-project"
+        link.symlink_to(self.project, target_is_directory=True)
+        self.record(link)
+        mounts, writable, workdir = self.launch(link)
+        self.assertEqual(mounts, [{"type": "bind", "source": str(self.project.resolve()),
+                                   "target": str(link), "read_only": False}])
+        self.assertEqual(writable, ["/tmp", "/dev/null", "/home/sandbox", "/workspace", str(link)])
+        self.assertEqual(workdir, str(link / "task"))
+
+    def test_recorded_path_must_be_the_given_or_the_resolved_project(self):
+        (self.project / "link").symlink_to(self.project, target_is_directory=True)
+        (self.project / "folder").mkdir()
+        for recorded in (self.project / "link", self.project / "folder" / ".."):
+            self.record(recorded)
+            with self.subTest(recorded=recorded), contextlib.redirect_stderr(io.StringIO()) as error:
+                with self.assertRaises(SystemExit) as stopped:
+                    self.launch(self.project)
+                self.assertEqual(stopped.exception.code, 1)
+                self.assertIn("checked project", error.getvalue())
+
+    def test_policy_and_mount_use_the_same_checked_project_path(self):
+        other = Path(self.temporary.name) / "other"
+        mounts, writable, _ = self.launch(self.project, on_version=lambda: self.record(other))
+        self.assertEqual(mounts[0]["target"], str(self.project))
+        self.assertEqual(writable, ["/tmp", "/dev/null", "/home/sandbox", "/workspace", str(self.project)])
+
+    def test_launch_refuses_the_host_home_before_openshell(self):
         with patch("pathlib.Path.home", return_value=self.project), \
                 patch("subprocess.run") as run, patch("subprocess.check_output") as output, \
                 contextlib.redirect_stderr(io.StringIO()) as error:
